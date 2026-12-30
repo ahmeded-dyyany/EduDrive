@@ -15,3 +15,9 @@
 - **Testé** : tests automatiques avec les fausses données.
 - **Non testé** : vrai serveur (étape 6).
 - **Prochaine étape** : espace élève.
+
+## Étape 3 — Espace élève
+- **Fait** : solde, mes leçons, créneaux, réservation en 4 écrans (accueil, créneaux, confirmation, résultat). Sur 409 : message, créneaux et solde rechargés, autre créneau proposé. Même `operationId` après une coupure.
+- **Testé** : tests automatiques (120 → 60, conflit, coupure avec un seul débit).
+- **Choix** : l'`operationId` reste en mémoire ; il est perdu si l'application est tuée. L'app n'affiche que l'ID du moniteur, car `GET /creneaux` ne donne pas son nom.
+- **Prochaine étape** : espace moniteur.

@@ -1,3 +1,5 @@
+import '../../eleve/domain/eleve.dart';
+import '../../lecons/domain/seance.dart';
 import '../domain/echec_api.dart';
 
 /// Joue le rôle du serveur en mode « fausses données ».
@@ -17,6 +19,97 @@ class FauxServeur {
   };
 
   int? idConnecte;
+
+  /// Soldes en minutes. Seul ce faux serveur les modifie.
+  final soldes = {101: 120, 102: 120, 104: 60};
+
+  /// Leçon déjà créée pour chaque couple élève et `operationId`.
+  final operations = <String, int>{};
+
+  /// Pour les tests : réserve vraiment, puis simule une réponse perdue.
+  bool perdreProchaineReponse = false;
+
+  static DateTime _jour(int decalage, int heure) {
+    final maintenant = DateTime.now();
+    return DateTime(
+      maintenant.year,
+      maintenant.month,
+      maintenant.day + decalage,
+      heure,
+    );
+  }
+
+  final creneaux = [
+    for (final (id, heure, duree, type, moniteur, vehicule, lieu) in const [
+      (501, 10, 60, 'Circuit', 201, 301, 'Circuit A'),
+      (502, 10, 60, 'Circuit', 202, 301, 'Circuit B'),
+      (503, 10, 60, 'Conduite en ville', 201, 302, 'Agence'),
+      (504, 10, 60, 'Conduite en ville', 202, 302, 'Agence'),
+      (505, 11, 30, 'Circuit', 201, 301, 'Circuit A'),
+      (506, 12, 90, 'Autoroute', 202, 302, 'Agence'),
+    ])
+      Creneau(
+        id: id,
+        debut: _jour(3, heure),
+        dureeMinutes: duree,
+        type: type,
+        moniteurId: moniteur,
+        vehiculeId: vehicule,
+        lieu: lieu,
+      ),
+  ];
+
+  late final lecons = <Seance>[
+    Seance(
+      id: 700,
+      type: 'Conduite en ville',
+      debut: _jour(0, 0),
+      dureeMinutes: 60,
+      statut: 'CONFIRMEE',
+      eleveId: 104,
+      eleve: 'Lina',
+      moniteurId: 202,
+      moniteur: 'Salma',
+      vehiculeId: 302,
+      lieu: 'Agence',
+    ),
+  ];
+
+  String nom(int id) => _comptes.values.firstWhere((c) => c.id == id).nom;
+
+  /// Ajoute une leçon confirmée. Ne change pas le solde.
+  Seance ajouterLecon(Creneau creneau, int eleveId) {
+    final seance = Seance(
+      id: 700 + lecons.length,
+      type: creneau.type,
+      debut: creneau.debut,
+      dureeMinutes: creneau.dureeMinutes,
+      statut: 'CONFIRMEE',
+      eleveId: eleveId,
+      eleve: nom(eleveId),
+      moniteurId: creneau.moniteurId,
+      moniteur: nom(creneau.moniteurId),
+      vehiculeId: creneau.vehiculeId,
+      lieu: creneau.lieu,
+    );
+    lecons.add(seance);
+    return seance;
+  }
+
+  /// Vrai si l'élève, le moniteur ou le véhicule est déjà pris.
+  bool estPris(Creneau creneau, int eleveId) {
+    final fin = creneau.debut.add(Duration(minutes: creneau.dureeMinutes));
+    return lecons.any(
+      (l) =>
+          l.debut.isBefore(fin) &&
+          creneau.debut.isBefore(
+            l.debut.add(Duration(minutes: l.dureeMinutes)),
+          ) &&
+          (l.eleveId == eleveId ||
+              l.moniteurId == creneau.moniteurId ||
+              l.vehiculeId == creneau.vehiculeId),
+    );
+  }
 
   Future<void> attendre() =>
       Future<void>.delayed(const Duration(milliseconds: 300));

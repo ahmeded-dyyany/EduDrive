@@ -1,17 +1,28 @@
 import 'commun/data/faux_serveur.dart';
 import 'connexion/data/connexion_fausse.dart';
 import 'connexion/domain/session.dart';
+import 'eleve/data/eleve_faux.dart';
+import 'eleve/domain/eleve.dart';
 
 /// Regroupe les accès aux données. Les écrans ne savent pas s'ils parlent au
 /// vrai serveur ou aux fausses données.
 class Services {
-  const Services({required this.faussesDonnees, required this.connexion});
+  const Services({
+    required this.faussesDonnees,
+    required this.connexion,
+    required this.eleve,
+  });
 
   factory Services.fausses([FauxServeur? serveur]) {
     final faux = serveur ?? FauxServeur();
-    return Services(faussesDonnees: true, connexion: ConnexionFausse(faux));
+    return Services(
+      faussesDonnees: true,
+      connexion: ConnexionFausse(faux),
+      eleve: EleveFaux(faux),
+    );
   }
 
   final bool faussesDonnees;
   final ServiceConnexion connexion;
+  final DepotEleve eleve;
 }

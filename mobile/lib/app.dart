@@ -5,6 +5,7 @@ import 'commun/presentation/routes.dart';
 import 'commun/presentation/theme.dart';
 import 'connexion/domain/session.dart';
 import 'connexion/presentation/connexion_page.dart';
+import 'eleve/presentation/eleve_accueil_page.dart';
 import 'services.dart';
 
 class EduDriveApp extends StatefulWidget {
@@ -66,7 +67,12 @@ class _EduDriveAppState extends State<EduDriveApp> {
   Widget _page(String nom, Object? arguments) {
     final p4 = widget.entreesP4;
     switch (nom) {
-      case Routes.eleve || Routes.moniteur:
+      case Routes.eleve:
+        return EleveAccueilPage(
+          depot: _services.eleve,
+          onDeconnexion: _deconnecter,
+        );
+      case Routes.moniteur:
         return PageAttenteP4(
           titre: nom,
           message: 'Espace en construction',
