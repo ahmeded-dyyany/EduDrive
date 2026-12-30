@@ -21,3 +21,9 @@
 - **Testé** : tests automatiques (120 → 60, conflit, coupure avec un seul débit).
 - **Choix** : l'`operationId` reste en mémoire ; il est perdu si l'application est tuée. L'app n'affiche que l'ID du moniteur, car `GET /creneaux` ne donne pas son nom.
 - **Prochaine étape** : espace moniteur.
+
+## Étape 4 — Espace moniteur
+- **Fait** : planning du jour ou complet, démarrer, terminer, évaluer de 0 à 4 avec commentaire. Après une erreur, le statut est relu sur le serveur.
+- **Testé** : tests automatiques, dont niveau 5 refusé et 0 = « Non abordé ».
+- **Route manquante** : aucun référentiel de compétences dans le contrat ; la liste est écrite dans l'application.
+- **Prochaine étape** : livret.

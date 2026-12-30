@@ -1,5 +1,6 @@
 import '../../eleve/domain/eleve.dart';
 import '../../lecons/domain/seance.dart';
+import '../../livret/domain/evaluation.dart';
 import '../domain/echec_api.dart';
 
 /// Joue le rôle du serveur en mode « fausses données ».
@@ -25,6 +26,8 @@ class FauxServeur {
 
   /// Leçon déjà créée pour chaque couple élève et `operationId`.
   final operations = <String, int>{};
+
+  final evaluations = <Evaluation>[];
 
   /// Pour les tests : réserve vraiment, puis simule une réponse perdue.
   bool perdreProchaineReponse = false;

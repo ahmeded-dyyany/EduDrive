@@ -3,6 +3,8 @@ import 'connexion/data/connexion_fausse.dart';
 import 'connexion/domain/session.dart';
 import 'eleve/data/eleve_faux.dart';
 import 'eleve/domain/eleve.dart';
+import 'moniteur/data/moniteur_faux.dart';
+import 'moniteur/domain/moniteur.dart';
 
 /// Regroupe les accès aux données. Les écrans ne savent pas s'ils parlent au
 /// vrai serveur ou aux fausses données.
@@ -11,6 +13,7 @@ class Services {
     required this.faussesDonnees,
     required this.connexion,
     required this.eleve,
+    required this.moniteur,
   });
 
   factory Services.fausses([FauxServeur? serveur]) {
@@ -19,10 +22,12 @@ class Services {
       faussesDonnees: true,
       connexion: ConnexionFausse(faux),
       eleve: EleveFaux(faux),
+      moniteur: MoniteurFaux(faux),
     );
   }
 
   final bool faussesDonnees;
   final ServiceConnexion connexion;
   final DepotEleve eleve;
+  final DepotMoniteur moniteur;
 }
