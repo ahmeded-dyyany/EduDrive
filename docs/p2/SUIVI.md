@@ -9,3 +9,9 @@
 - **Testé** : tests automatiques des quatre états.
 - **Non testé** : rendu sur l'émulateur (fait avec l'étape 2).
 - **Prochaine étape** : connexion.
+
+## Étape 2 — Connexion
+- **Fait** : formulaire, erreur d'identifiants, page selon le rôle, déconnexion qui efface l'historique, garde de rôle sur les routes. Administrateur : page d'attente, car `mobile/lib/gestion/` n'existe pas. Le raccord est prêt dans `EntreesP4`.
+- **Testé** : tests automatiques avec les fausses données.
+- **Non testé** : vrai serveur (étape 6).
+- **Prochaine étape** : espace élève.
