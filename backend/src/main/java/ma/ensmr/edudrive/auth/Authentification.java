@@ -1,0 +1,92 @@
+package ma.ensmr.edudrive.auth;
+
+import com.eatthepath.otp.TimeBasedOneTimePasswordGenerator;
+import ma.ensmr.edudrive.api.ErreurApi;
+import org.apache.commons.codec.binary.Base32;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+
+import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
+import java.security.InvalidKeyException;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+@Service
+@Profile("p1")
+class Authentification {
+    private final Comptes comptes;
+    private final PasswordEncoder encoder;
+    private final Jetons jetons;
+    private final Clock horloge;
+    private final String hachageFactice;
+    private final TimeBasedOneTimePasswordGenerator totp = new TimeBasedOneTimePasswordGenerator();
+    private final SecretKey cle;
+    private final Map<String, Defi> defis = new HashMap<>();
+    private long dernierCodeUtilise = -1;
+
+    record Defi(Compte compte, Instant expiration, int essais) {}
+    record Verification(String defiId, String etape, int expiresIn) {}
+
+    Authentification(Comptes comptes, PasswordEncoder encoder, Jetons jetons, Clock horloge,
+                     @Value("${edudrive.totp-secret}") String secret) {
+        this.comptes = comptes;
+        this.encoder = encoder;
+        this.jetons = jetons;
+        this.horloge = horloge;
+        this.hachageFactice = encoder.encode(UUID.randomUUID().toString());
+        byte[] octets = new Base32().decode(secret);
+        this.cle = octets.length < 20 ? null : new SecretKeySpec(octets, totp.getAlgorithm());
+    }
+
+    Object connecter(String contact, String motDePasse) {
+        Compte compte = comptes.parContact(InscriptionService.contact(contact)).orElse(null);
+        String hachage = compte == null ? hachageFactice : compte.motDePasseHache();
+        if (!encoder.matches(motDePasse, hachage) || compte == null || !compte.actif()) {
+            throw ErreurApi.authentification();
+        }
+        if (compte.role() != Compte.Role.ADMINISTRATEUR) {
+            return jetons.ouvrir(compte);
+        }
+        if (cle == null) {
+            throw new ErreurApi(HttpStatus.SERVICE_UNAVAILABLE, "TOTP_NON_CONFIGURE",
+                    "Le second facteur administrateur doit être configuré.", null);
+        }
+        return creerDefi(compte);
+    }
+
+    private synchronized Verification creerDefi(Compte compte) {
+        Instant maintenant = horloge.instant();
+        defis.values().removeIf(d -> !d.expiration().isAfter(maintenant));
+        String id = UUID.randomUUID().toString();
+        defis.put(id, new Defi(compte, maintenant.plusSeconds(120), 0));
+        return new Verification(id, "TOTP", 120);
+    }
+
+    synchronized Jetons.Reponse verifier(String id, String code) {
+        Defi defi = defis.remove(id);
+        Instant maintenant = horloge.instant();
+        if (defi == null || !defi.expiration().isAfter(maintenant)) {
+            throw ErreurApi.authentification();
+        }
+        long periode = maintenant.getEpochSecond() / totp.getTimeStep().toSeconds();
+        try {
+            if (periode <= dernierCodeUtilise || !totp.validateOneTimePassword(cle, maintenant, code)) {
+                if (defi.essais() < 2) {
+                    defis.put(id, new Defi(defi.compte(), defi.expiration(), defi.essais() + 1));
+                }
+                throw ErreurApi.authentification();
+            }
+            dernierCodeUtilise = periode;
+            return jetons.ouvrir(defi.compte());
+        } catch (InvalidKeyException e) {
+            throw new IllegalStateException("Configuration TOTP invalide", e);
+        }
+    }
+}

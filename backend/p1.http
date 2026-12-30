@@ -1,0 +1,108 @@
+### P1 — Démarrer avec le profil p1 et exécuter les requêtes dans l’ordre sur une base neuve.
+@base = http://127.0.0.1:8080
+
+### 1. C01 — Le client HTTP d'IntelliJ récupère les jetons de la réponse.
+POST {{base}}/auth/connexion
+Content-Type: application/json
+
+{"contact":"eleve1@demo.test","motDePasse":"DemoEdu!26"}
+
+> {%
+    client.global.set("eleveA", response.body.accessToken);
+%}
+
+### 2. E04 — Lire les créneaux du moniteur 201.
+GET {{base}}/creneaux?moniteurId=201&dureeMinutes=60
+Authorization: Bearer {{eleveA}}
+
+### 3. E23 — Vérifier les 120 minutes de départ.
+GET {{base}}/moi/forfait
+Authorization: Bearer {{eleveA}}
+
+### 4. E06 — Première réservation. Résultat attendu 201 et 60 minutes restantes.
+POST {{base}}/lecons
+Authorization: Bearer {{eleveA}}
+Content-Type: application/json
+
+{"creneauId":501,"moniteurId":201,"vehiculeId":301,"dureeMinutes":60,"operationId":"demo-a-01"}
+
+> {%
+    client.global.set("leconId", response.body.id);
+%}
+
+### 5. E06 — Rejouer la même opération. Résultat attendu 200 et même identifiant.
+POST {{base}}/lecons
+Authorization: Bearer {{eleveA}}
+Content-Type: application/json
+
+{"creneauId":501,"moniteurId":201,"vehiculeId":301,"dureeMinutes":60,"operationId":"demo-a-01"}
+
+### 6. Connexion du deuxième élève.
+POST {{base}}/auth/connexion
+Content-Type: application/json
+
+{"contact":"eleve2@demo.test","motDePasse":"DemoEdu!26"}
+
+> {%
+    client.global.set("eleveB", response.body.accessToken);
+%}
+
+### 7. E06 — Même véhicule sur la même plage, autre moniteur. Résultat attendu 409.
+POST {{base}}/lecons
+Authorization: Bearer {{eleveB}}
+Content-Type: application/json
+
+{"creneauId":502,"moniteurId":202,"vehiculeId":301,"dureeMinutes":60,"operationId":"demo-b-01"}
+
+### 8. E23 — Le deuxième élève garde 120 minutes.
+GET {{base}}/moi/forfait
+Authorization: Bearer {{eleveB}}
+
+### 9. A02 — Un élève ne peut pas consulter les statistiques. Résultat attendu 403.
+GET {{base}}/statistiques
+Authorization: Bearer {{eleveA}}
+
+### 10. E09 — Annulation anticipée et restitution du solde.
+POST {{base}}/lecons/{{leconId}}/annulation
+Authorization: Bearer {{eleveA}}
+
+### 11. Connexion du moniteur de la leçon de démonstration 700.
+POST {{base}}/auth/connexion
+Content-Type: application/json
+
+{"contact":"moniteur2@demo.test","motDePasse":"DemoEdu!26"}
+
+> {%
+    client.global.set("moniteur", response.body.accessToken);
+%}
+
+### 12. M06 — Démarrer la séance du jour.
+POST {{base}}/lecons/700/demarrage
+Authorization: Bearer {{moniteur}}
+
+### 13. M07 — Terminer la séance.
+POST {{base}}/lecons/700/fin
+Authorization: Bearer {{moniteur}}
+
+### 14. M13 — Évaluer la compétence sur une échelle de 0 à 4.
+POST {{base}}/lecons/700/evaluations
+Authorization: Bearer {{moniteur}}
+Content-Type: application/json
+
+{"competence":"Freinage","niveau":4,"commentaire":"Freinage progressif"}
+
+### 15. E12 — Consulter le livret de Lina.
+GET {{base}}/eleves/104/livret
+Authorization: Bearer {{moniteur}}
+
+### 16. Fermer la session de l'élève A.
+POST {{base}}/auth/deconnexion
+Authorization: Bearer {{eleveA}}
+
+### 17. Fermer la session de l'élève B.
+POST {{base}}/auth/deconnexion
+Authorization: Bearer {{eleveB}}
+
+### 18. Fermer la session du moniteur.
+POST {{base}}/auth/deconnexion
+Authorization: Bearer {{moniteur}}

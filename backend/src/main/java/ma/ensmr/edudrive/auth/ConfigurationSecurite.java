@@ -1,0 +1,98 @@
+package ma.ensmr.edudrive.auth;
+
+import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
+import io.swagger.v3.oas.annotations.security.SecurityScheme;
+import jakarta.servlet.http.HttpServletResponse;
+import ma.ensmr.edudrive.api.ErreurApi;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.web.SecurityFilterChain;
+import tools.jackson.databind.ObjectMapper;
+
+import java.io.IOException;
+import java.time.Clock;
+
+@Configuration
+@SecurityScheme(name = "bearerAuth", type = SecuritySchemeType.HTTP, scheme = "bearer", bearerFormat = "JWT")
+class ConfigurationSecurite {
+    @Bean
+    Clock horloge() {
+        return Clock.systemUTC();
+    }
+
+    @Bean
+    PasswordEncoder motsDePasse() {
+        return new BCryptPasswordEncoder();
+    }
+
+    @Bean
+    @Profile("default")
+    SecurityFilterChain prototype(HttpSecurity http) throws Exception {
+        return http.authorizeHttpRequests(auth -> auth
+                .requestMatchers(HttpMethod.GET, "/lecons").permitAll()
+                .anyRequest().denyAll()).build();
+    }
+
+    @Bean
+    @Profile("p1")
+    SecurityFilterChain api(HttpSecurity http, Jetons jetons, ObjectMapper json) throws Exception {
+        JwtDecoder decodeur = jetons::verifierAcces;
+        var roles = new JwtGrantedAuthoritiesConverter();
+        roles.setAuthoritiesClaimName("role");
+        roles.setAuthorityPrefix("ROLE_");
+        var convertisseur = new JwtAuthenticationConverter();
+        convertisseur.setJwtGrantedAuthoritiesConverter(roles);
+
+        return http
+                .csrf(csrf -> csrf.disable())
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(e -> e
+                        .authenticationEntryPoint((req, res, ex) -> erreur(res, json, ErreurApi.authentification()))
+                        .accessDeniedHandler((req, res, ex) -> erreur(res, json, ErreurApi.interdit())))
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.GET, "/swagger-ui/**", "/v3/api-docs/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/auth/connexion", "/auth/totp", "/auth/renouvellement").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/auth/inscription", "/auth/activation",
+                                "/auth/activation/renvoi", "/auth/mot-de-passe/oublie", "/auth/mot-de-passe/reinitialisation").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/moi/forfait/mouvements").hasRole("ELEVE")
+                        .requestMatchers(HttpMethod.POST, "/lecons/*/modifications", "/modifications/*/reponse")
+                                .hasAnyRole("ELEVE", "MONITEUR")
+                        .requestMatchers(HttpMethod.POST, "/lecons/*/report").hasRole("ELEVE")
+                        .requestMatchers(HttpMethod.GET, "/modifications", "/modifications/*", "/moi/notifications")
+                                .hasAnyRole("ELEVE", "MONITEUR", "SECRETAIRE")
+                        .requestMatchers(HttpMethod.POST, "/modifications/*/decision", "/eleves/*/forfait",
+                                "/eleves/*/forfait/ajustements", "/eleves/*/forfait/prolongation",
+                                "/eleves/*/derogations").hasRole("SECRETAIRE")
+                        .requestMatchers(HttpMethod.GET, "/forfaits/modeles").hasRole("SECRETAIRE")
+                        .requestMatchers(HttpMethod.POST, "/lecons/*/annulation-exceptionnelle").hasRole("SECRETAIRE")
+                        .requestMatchers("/moi", "/auth/deconnexion").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/lecons").hasAnyRole("ELEVE", "MONITEUR", "SECRETAIRE")
+                        .requestMatchers(HttpMethod.GET, "/moi/forfait", "/creneaux").hasRole("ELEVE")
+                        .requestMatchers(HttpMethod.POST, "/lecons", "/lecons/*/annulation").hasRole("ELEVE")
+                        .requestMatchers(HttpMethod.POST, "/lecons/*/demarrage", "/lecons/*/fin",
+                                "/lecons/*/absence", "/lecons/*/evaluations").hasRole("MONITEUR")
+                        .requestMatchers(HttpMethod.GET, "/eleves/*/livret").hasAnyRole("ELEVE", "MONITEUR")
+                        .requestMatchers(HttpMethod.GET, "/eleves/soldes", "/vehicules/disponibles").hasRole("SECRETAIRE")
+                        .requestMatchers(HttpMethod.GET, "/statistiques").hasRole("ADMINISTRATEUR")
+                        .anyRequest().denyAll())
+                .oauth2ResourceServer(oauth -> oauth
+                        .authenticationEntryPoint((req, res, ex) -> erreur(res, json, ErreurApi.authentification()))
+                        .jwt(jwt -> jwt.decoder(decodeur).jwtAuthenticationConverter(convertisseur)))
+                .build();
+    }
+
+    private void erreur(HttpServletResponse res, ObjectMapper json, ErreurApi e) throws IOException {
+        res.setStatus(e.statut().value());
+        res.setContentType("application/json;charset=UTF-8");
+        json.writeValue(res.getOutputStream(), e.corps());
+    }
+}

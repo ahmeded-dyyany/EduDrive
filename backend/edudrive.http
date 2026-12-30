@@ -1,0 +1,3 @@
+### Consulter les leçons par ordre chronologique
+GET http://localhost:8080/lecons
+Accept: application/json

@@ -1,0 +1,602 @@
+<!doctype html>
+<html lang="ar-MA" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EduDrive | تعلّم Backend خطوة بخطوة</title>
+<style>
+:root{--ink:#132d46;--teal:#00645b;--paper:#f3f6f8;--line:#d3dfe5}
+*{box-sizing:border-box}
+body{background:var(--paper);margin:0;font:18px/1.8 "Segoe UI",Tahoma,Arial,sans-serif;color:var(--ink)}
+header{background:#0e273e;color:white}
+.wrap{max-width:1160px;margin:auto;padding:20px 26px}
+header .wrap{display:flex;align-items:center;gap:24px;justify-content:space-between;flex-wrap:wrap}
+h1,h2,p{margin:0}
+h1{font-size:24px;line-height:1.45}
+header a{color:#a5e8d9;font-size:16px}
+main.wrap{display:grid;grid-template-columns:255px minmax(0,1fr);gap:28px}
+nav{position:sticky;top:18px;align-self:start;max-height:93vh;overflow:auto}
+nav p{font-size:16px;margin-bottom:8px}
+nav a{display:block;font-size:16px;line-height:1.45;padding:9px 12px;text-decoration:none;color:var(--ink);border-right:3px solid transparent}
+nav a:hover,nav a[aria-current]{background:#dcece8;border-color:var(--teal);color:var(--teal);font-weight:700}
+nav details{border-bottom:1px solid var(--line)}
+nav summary{padding:9px 0;font-weight:650;font-size:17px}
+summary,button{cursor:pointer}
+section{background:white;border:1px solid var(--line);padding:22px 25px;border-radius:12px;margin-bottom:20px}
+section[hidden]{display:none}
+h2{font-size:25px;line-height:1.5;margin:0 0 14px}
+small{color:var(--teal);font-weight:650}
+a{color:var(--teal)}
+.block{background:#10273b;color:#e8f6fc;overflow:hidden;border-radius:9px;margin:16px 0}
+.file{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:#1c3a52;padding:9px 16px;line-height:1.5;font-size:15px}
+.file a{color:#bdece3;overflow-wrap:anywhere}
+pre{overflow:auto;padding:16px;margin:0;line-height:1.65;font:15px/1.65 Consolas,monospace;tab-size:4}
+.line{display:block;width:max-content;min-width:100%}
+.num{width:3.5em;display:inline-block;color:#a0b8c9;user-select:none}
+.example{border-right:3px solid var(--teal);padding:4px 15px;margin:16px 0;background:#f3f9f7}
+section details{padding:14px 0 0;border-top:1px solid var(--line)}
+section summary{font-weight:600;color:var(--teal)}
+.answer{margin:8px 0 0}
+bdi{font-family:Consolas,monospace;font-size:.94em;overflow-wrap:anywhere}
+.actions{display:flex;gap:10px;justify-content:space-between;align-items:center;margin-top:8px}
+button{font:inherit;font-size:16px;padding:8px 18px;color:white;background:var(--teal);border:1px solid var(--teal);border-radius:7px}
+button:disabled{opacity:.45;cursor:default}
+#prev{color:var(--teal);background:white}
+progress{width:100%;height:9px;accent-color:var(--teal)}
+@media(max-width:810px){main.wrap{display:block}.wrap{padding:14px}nav{position:static;max-height:180px;margin-bottom:15px}section{padding:15px}h2{font-size:21px}pre{font-size:13px}body{font-size:17px}}
+@media print{nav,header a,.actions{display:none}main.wrap{display:block}section[hidden]{display:block}section{break-inside:avoid}pre{white-space:pre-wrap;font-size:10pt}.block,.file,.file a,.num{color:black;background:white}details>p{display:block}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1><bdi>EduDrive · P1</bdi> &nbsp; كنكتبو الـ Backend خطوة بخطوة</h1><a href="http://127.0.0.1:8080/swagger-ui/index.html" target="_blank" rel="noopener">حلّ Swagger المحلي</a></div></header>
+<main class="wrap">
+<nav aria-label="فصول الدرس"><p>حاول تكتب الكود من راسك، قارن مع المشروع، ومن بعد جاوب على السؤال.</p><details open><summary>تشغيل <bdi dir="ltr">Spring Boot</bdi></summary><a href="#1">1 · قبل ما نكتبو <bdi dir="ltr">Java</bdi>، شنو خصنا؟</a><a href="#2">2 · فين كيبدا البرنامج؟</a><a href="#3">3 · علاش كنكتب <bdi dir="ltr">p1</bdi> فـ<bdi dir="ltr">PowerShell</bdi>؟</a></details>
+<details ><summary><bdi dir="ltr">JPA</bdi> وقراءة الدروس</summary><a href="#4">4 · نمثلو الدرس فـ<bdi dir="ltr">Java</bdi></a><a href="#5">5 · نعمرو القاعدة بجوج أمثلة</a><a href="#6">6 · نجيبو الدروس بالترتيب</a><a href="#7">7 · نختارو شنو يوصل للموبايل</a><a href="#8">8 · نحوّلو <bdi dir="ltr">Entity</bdi> لــ <bdi dir="ltr">DTO</bdi></a><a href="#9">9 · نربطو <bdi dir="ltr">Repository</bdi> بالـ <bdi dir="ltr">Mapper</bdi></a><a href="#10">10 · نفتحو <bdi dir="ltr">GET /lecons</bdi></a><a href="#11">11 · نتأكدو من النتيجة بــ<bdi dir="ltr">JUnit</bdi></a></details>
+<details ><summary>التسجيل والاتصال</summary><a href="#12">12 · نكتبو أول <bdi dir="ltr">POST</bdi> ديال <bdi dir="ltr">p1</bdi></a><a href="#13">13 · الحساب كيتسجّل قبل ما يتفعّل</a><a href="#14">14 · تفعيل الحساب واسترجاع كلمة السر</a><a href="#15">15 · نستقبلو طلب <bdi dir="ltr">connexion</bdi></a><a href="#16">16 · كيفاش كيتحقق من كلمة السر؟</a></details>
+<details ><summary><bdi dir="ltr">JWT</bdi> والـ <bdi dir="ltr">planning</bdi></summary><a href="#17">17 · شنو كاين داخل <bdi dir="ltr">JWT</bdi>؟</a><a href="#18">18 · شكون يقدر يدخل لكل <bdi dir="ltr">route</bdi>؟</a><a href="#19">19 · واجهة <bdi dir="ltr">Planning</bdi> وعلاقتها بــ <bdi dir="ltr">P3</bdi></a><a href="#20">20 · <bdi dir="ltr">GET /lecons</bdi> فـ <bdi dir="ltr">p1</bdi></a><a href="#21">21 · نكتبو شروط الفلترة</a><a href="#22">22 · نختارو موعد حقيقي من الداتا</a></details>
+<details ><summary>الحجز خطوة بخطوة</summary><a href="#23">23 · شنو خاص الطالب يرسل للحجز؟</a><a href="#24">24 · من <bdi dir="ltr">JSON</bdi> حتى <bdi dir="ltr">Service</bdi></a><a href="#25">25 · نبداو <bdi dir="ltr">transaction</bdi> ونقراو الموعد</a><a href="#26">26 · كيفاش كنمنعو جوج حجوزات فآن واحد؟</a><a href="#27">27 · إلا انقطع النت وعاودنا نفس الطلب</a><a href="#28">28 · نحسبو الرصيد قبل ما نكتبوه</a><a href="#29">29 · نفهمو التعارض بالوقت</a><a href="#30">30 · نأكدو ونخصمو مرة وحدة</a><a href="#31">31 · فين كتوقع الكتابة فـ<bdi dir="ltr">H2</bdi>؟</a><a href="#32">32 · من <bdi dir="ltr">throw</bdi> حتى رسالة الخطأ</a></details>
+<details ><summary>الفورفي والـ <bdi dir="ltr">report</bdi></summary><a href="#33">33 · كيفاش السكرتارية كتسند فورفي؟</a><a href="#34">34 · التمديد والتصحيح</a><a href="#35">35 · الاستثناء ديال الرصيد الناقص</a><a href="#36">36 · طلب تغيير الموعد</a><a href="#37">37 · ملي كتوافق السكرتارية</a><a href="#38">38 · الإلغاء والرجوع ديال الدقائق</a></details>
+<details ><summary>التقييم والاختبارات</summary><a href="#39">39 · الحالة ديال الدرس والوقت الحقيقي</a><a href="#40">40 · التقييم من <bdi dir="ltr">0</bdi> لـ<bdi dir="ltr">4</bdi></a><a href="#41">41 · نبرهنو على الحجز المتزامن</a><a href="#42">42 · نثبتو <bdi dir="ltr">rollback</bdi> بالتجربة</a></details></nav>
+<article>
+<div class="actions"><button id="prev">السابق</button><span id="counter" aria-live="polite"></span><button id="next">الخطوة الموالية</button></div>
+<progress id="progress" max="42" value="1" aria-label="الخطوة الحالية"></progress>
+<section id="step1"><small>تشغيل <bdi dir="ltr">Spring Boot</bdi></small><h2>قبل ما نكتبو <bdi dir="ltr">Java</bdi>، شنو خصنا؟</h2><p>كنبداو من المشروع ديال <bdi dir="ltr">Maven</bdi>. حدّدنا <bdi dir="ltr">Java 21</bdi>. فـ <bdi dir="ltr">dependencies</bdi> كنطلبو المكتبات اللي غادي نستعملو. بحال <bdi dir="ltr">GestStock</bdi>، <bdi dir="ltr">Web MVC</bdi> باش نستقبلو <bdi dir="ltr">HTTP</bdi>، و<bdi dir="ltr">Data JPA</bdi> باش نخدمو مع قاعدة البيانات باستعمال <bdi dir="ltr">Java</bdi>.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/pom.xml">pom.xml</a><span>lignes 15–26</span></div><pre><span class="line"><span class="num">15</span>    &lt;properties&gt;</span>
+<span class="line"><span class="num">16</span>        &lt;java.version&gt;21&lt;/java.version&gt;</span>
+<span class="line"><span class="num">17</span>    &lt;/properties&gt;</span>
+<span class="line"><span class="num">18</span>    &lt;dependencies&gt;</span>
+<span class="line"><span class="num">19</span>        &lt;dependency&gt;</span>
+<span class="line"><span class="num">20</span>            &lt;groupId&gt;org.springframework.boot&lt;/groupId&gt;</span>
+<span class="line"><span class="num">21</span>            &lt;artifactId&gt;spring-boot-starter-webmvc&lt;/artifactId&gt;</span>
+<span class="line"><span class="num">22</span>        &lt;/dependency&gt;</span>
+<span class="line"><span class="num">23</span>        &lt;dependency&gt;</span>
+<span class="line"><span class="num">24</span>            &lt;groupId&gt;org.springframework.boot&lt;/groupId&gt;</span>
+<span class="line"><span class="num">25</span>            &lt;artifactId&gt;spring-boot-starter-data-jpa&lt;/artifactId&gt;</span>
+<span class="line"><span class="num">26</span>        &lt;/dependency&gt;</span></pre></div></details><p class="example">فباقي <bdi dir="ltr">pom.xml</bdi> كاين <bdi dir="ltr">Validation</bdi> للتحقق من المدخلات، <bdi dir="ltr">Security</bdi> و<bdi dir="ltr">JWT</bdi> للولوج، <bdi dir="ltr">H2</bdi> للتجربة، <bdi dir="ltr">springdoc</bdi> لواجهة <bdi dir="ltr">Swagger</bdi> و<bdi dir="ltr">starter-test</bdi> للاختبارات<bdi dir="ltr">. Maven</bdi> كيجيب المكتبات وقت البناء.</p><details><summary>فين تقدر تعرف واش المشروع كيستعمل <bdi dir="ltr">Java 21</bdi>؟</summary><p class="answer">فـ <bdi dir="ltr">pom.xml</bdi>، السطر <bdi dir="ltr">16</bdi> فيه <bdi dir="ltr">java.version</bdi>.</p></details></section>
+<section id="step2"><small>تشغيل <bdi dir="ltr">Spring Boot</bdi></small><h2>فين كيبدا البرنامج؟</h2><p>أول سطر كيحدد <bdi dir="ltr">package</bdi>. الـ <bdi dir="ltr">imports</bdi> كيخلّيوك تستعمل أسماء الكلاسات بلا ما تعاود المسار كامل<bdi dir="ltr">. Java</bdi> كتبدا من <bdi dir="ltr">main</bdi>. الكلمة <bdi dir="ltr">static</bdi> كتخليها تنادي على <bdi dir="ltr">main</bdi> مباشرة<bdi dir="ltr">. SpringApplication.run</bdi> كيشغّل <bdi dir="ltr">Spring</bdi> وكيعطيه الكلاس الرئيسي والـ <bdi dir="ltr">arguments</bdi>.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/EduDriveApplication.java">EduDriveApplication.java</a><span>lignes 1–11</span></div><pre><span class="line"><span class="num">1</span>package ma.ensmr.edudrive;</span>
+<span class="line"><span class="num">2</span></span>
+<span class="line"><span class="num">3</span>import org.springframework.boot.SpringApplication;</span>
+<span class="line"><span class="num">4</span>import org.springframework.boot.autoconfigure.SpringBootApplication;</span>
+<span class="line"><span class="num">5</span></span>
+<span class="line"><span class="num">6</span>@SpringBootApplication</span>
+<span class="line"><span class="num">7</span>public class EduDriveApplication {</span>
+<span class="line"><span class="num">8</span>    public static void main(String[] args) {</span>
+<span class="line"><span class="num">9</span>        SpringApplication.run(EduDriveApplication.class, args);</span>
+<span class="line"><span class="num">10</span>    }</span>
+<span class="line"><span class="num">11</span>}</span></pre></div></details><p class="example">حطّينا <bdi dir="ltr">@SpringBootApplication</bdi> فـ <bdi dir="ltr">ma.ensmr.edudrive</bdi> باش <bdi dir="ltr">Spring</bdi> يلقى الكلاسات فـ <bdi dir="ltr">auth</bdi> و<bdi dir="ltr">planning</bdi> و<bdi dir="ltr">lecon</bdi> اللي تحت منو. هادي نفس الفكرة اللي درنا فـ <bdi dir="ltr">GetstockApiApplication</bdi>.</p><details><summary>إلا درتي <bdi dir="ltr">Service</bdi> خارج <bdi dir="ltr">package</bdi> الرئيسي، واش <bdi dir="ltr">Spring</bdi> غادي يلقاه تلقائياً؟</summary><p class="answer">بالإعداد المعتاد، خاصو يكون تحت <bdi dir="ltr">package</bdi> الرئيسي أو نضيفو إعداد ديال <bdi dir="ltr">scan</bdi>.</p></details></section>
+<section id="step3"><small>تشغيل <bdi dir="ltr">Spring Boot</bdi></small><h2>علاش كنكتب <bdi dir="ltr">p1</bdi> فـ<bdi dir="ltr">PowerShell</bdi>؟</h2><p>الأمر ديال التشغيل كيدوز <bdi dir="ltr">spring-boot.run.profiles=p1. Spring</bdi> كيقرا الإعدادات العامة وزيد عليهم هاد الملف. كنختارو <bdi dir="ltr">H2</bdi> فالذاكرة، سكريبت <bdi dir="ltr">p1-demo.sql</bdi> و<bdi dir="ltr">Swagger</bdi>. السيرفر كيسمع محلياً فـ <bdi dir="ltr">127.0.0.1</bdi>.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/resources/application-p1.properties">application-p1.properties</a><span>lignes 1–9</span></div><pre><span class="line"><span class="num">1</span>server.address=127.0.0.1</span>
+<span class="line"><span class="num">2</span>spring.datasource.url=jdbc:h2:mem:edudrive_p1</span>
+<span class="line"><span class="num">3</span>spring.sql.init.data-locations=classpath:p1-demo.sql</span>
+<span class="line"><span class="num">4</span>springdoc.api-docs.enabled=true</span>
+<span class="line"><span class="num">5</span>springdoc.swagger-ui.enabled=true</span>
+<span class="line"><span class="num">6</span>spring.jackson.deserialization.fail-on-unknown-properties=true</span>
+<span class="line"><span class="num">7</span>edudrive.delai-jours=2</span>
+<span class="line"><span class="num">8</span>edudrive.zone=Africa/Casablanca</span>
+<span class="line"><span class="num">9</span>edudrive.totp-secret=${EDUDRIVE_TOTP_SECRET:}</span></pre></div></details><p class="example">فـ <bdi dir="ltr">default</bdi> عندنا <bdi dir="ltr">GET /lecons</bdi> ديال جوج دروس. فـ <bdi dir="ltr">p1</bdi> نفس العنوان كيتطلب <bdi dir="ltr">JWT</bdi> وكيخدم بالـ <bdi dir="ltr">planning</bdi>. باش ما تخلّطش المسارين، تبع أولاً مثال <bdi dir="ltr">JPA</bdi> البسيط ومن بعد رجع لـ <bdi dir="ltr">p1</bdi>.</p><details><summary>إلا سديتي السيرفر وعاودتي شغّلتيه، شنو كيوقع للحجز اللي درتي؟</summary><p class="answer"><bdi dir="ltr">H2</bdi> فـ <bdi dir="ltr">mem</bdi>. الداتا ديال التجربة كتعاود تتهيّأ من السكريبت.</p></details></section>
+<section id="step4"><small><bdi dir="ltr">JPA</bdi> وقراءة الدروس</small><h2>نمثلو الدرس فـ<bdi dir="ltr">Java</bdi></h2><p>بحال <bdi dir="ltr">Produit</bdi> فـ <bdi dir="ltr">GestStock</bdi>، كنحددو شنو كيمثل سطر واحد فـ <bdi dir="ltr">base. @Entity</bdi> كتعرّف الكلاس عند <bdi dir="ltr">JPA. @Id</bdi> هو المفتاح الرئيسي<bdi dir="ltr">. IDENTITY</bdi> كتخلي القاعدة تولّد الرقم عند الإدخال<bdi dir="ltr">. private</bdi> كتحمي الحقول من الوصول المباشر.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/lecon/Lecon.java">Lecon.java</a><span>lignes 10–17</span></div><pre><span class="line"><span class="num">10</span>@Entity</span>
+<span class="line"><span class="num">11</span>public class Lecon {</span>
+<span class="line"><span class="num">12</span>    @Id</span>
+<span class="line"><span class="num">13</span>    @GeneratedValue(strategy = GenerationType.IDENTITY)</span>
+<span class="line"><span class="num">14</span>    private Long id;</span>
+<span class="line"><span class="num">15</span>    private String type;</span>
+<span class="line"><span class="num">16</span>    private LocalDateTime debut;</span>
+<span class="line"><span class="num">17</span>    private int dureeMinutes;</span></pre></div></details><p class="example">درس <bdi dir="ltr">Circuit</bdi> عندو <bdi dir="ltr">type</bdi>، تاريخ وساعة فـ <bdi dir="ltr">debut</bdi>، و<bdi dir="ltr">30</bdi> فـ <bdi dir="ltr">dureeMinutes</bdi>. كنستعملو <bdi dir="ltr">Long</bdi> للـ <bdi dir="ltr">id</bdi> حيث يقدر يكون <bdi dir="ltr">null</bdi> قبل التسجيل. من السطر <bdi dir="ltr">19</bdi> كاينين <bdi dir="ltr">getters</bdi> بحال <bdi dir="ltr">getType()</bdi>.</p><details><summary>علاش اخترنا <bdi dir="ltr">LocalDateTime</bdi> عوض <bdi dir="ltr">LocalDate</bdi> للدرس؟</summary><p class="answer">حيت خصنا النهار والساعة معاً، مثلاً <bdi dir="ltr">21</bdi> دجنبر مع <bdi dir="ltr">09:30</bdi>.</p></details></section>
+<section id="step5"><small><bdi dir="ltr">JPA</bdi> وقراءة الدروس</small><h2>نعمرو القاعدة بجوج أمثلة</h2><p>فـ <bdi dir="ltr">default</bdi> كنكتبو <bdi dir="ltr">INSERT</bdi> فـ <bdi dir="ltr">data.sql</bdi>. عندنا درسين دخلناهم بترتيب <bdi dir="ltr">14:00</bdi> ثم <bdi dir="ltr">09:30</bdi>. ما عطيناش <bdi dir="ltr">id</bdi> حيت القاعدة كتولدّو. فـ <bdi dir="ltr">application.properties</bdi> كاين <bdi dir="ltr">defer-datasource-initialization</bdi> باش يتنفذ السكريبت من بعد تجهيز الجدول.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/resources/data.sql">data.sql</a><span>lignes 1–3</span></div><pre><span class="line"><span class="num">1</span>INSERT INTO lecon (type, debut, duree_minutes) VALUES</span>
+<span class="line"><span class="num">2</span>    ('Conduite en ville', '2026-12-21 14:00:00', 60),</span>
+<span class="line"><span class="num">3</span>    ('Circuit', '2026-12-21 09:30:00', 30);</span></pre></div></details><p class="example">الاسم فـ <bdi dir="ltr">Java</bdi> هو <bdi dir="ltr">dureeMinutes</bdi> وفـ <bdi dir="ltr">SQL</bdi> هو <bdi dir="ltr">duree_minutes</bdi>. هاد التحويل كيديرو إعداد تسمية الأعمدة فالمشروع.</p><details><summary>واش أول درس دخل للقاعدة هو اللي خاص يبان الأول فالـ <bdi dir="ltr">planning</bdi>؟</summary><p class="answer">الترتيب المطلوب هو حسب <bdi dir="ltr">debut</bdi>. درس <bdi dir="ltr">09:30</bdi> هو اللي يبان الأول.</p></details></section>
+<section id="step6"><small><bdi dir="ltr">JPA</bdi> وقراءة الدروس</small><h2>نجيبو الدروس بالترتيب</h2><p>فـ <bdi dir="ltr">GestStock</bdi> كتبنا <bdi dir="ltr">ProduitRepository extends JpaRepository</bdi>&<bdi dir="ltr">lt</bdi>;<bdi dir="ltr">Produit, Long</bdi>&<bdi dir="ltr">gt</bdi>;. هنا بدلنا النوع لـ <bdi dir="ltr">Lecon. interface</bdi> كتحدد أسماء الطرق والأنواع ديالها<bdi dir="ltr">. Spring Data</bdi> كيوفر التنفيذ<bdi dir="ltr">. List</bdi>&<bdi dir="ltr">lt</bdi>;<bdi dir="ltr">Lecon</bdi>&<bdi dir="ltr">gt</bdi>; معناها لائحة ديال الدروس.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/lecon/LeconRepository.java">LeconRepository.java</a><span>lignes 7–9</span></div><pre><span class="line"><span class="num">7</span>public interface LeconRepository extends JpaRepository&lt;Lecon, Long&gt; {</span>
+<span class="line"><span class="num">8</span>    List&lt;Lecon&gt; findAllByOrderByDebutAsc();</span>
+<span class="line"><span class="num">9</span>}</span></pre></div></details><p class="example">قرا الاسم بشوية<bdi dir="ltr">. findAll</bdi> جيب الكل، <bdi dir="ltr">OrderBy</bdi> رتّب حسب، <bdi dir="ltr">Debut</bdi> هو الحقل، <bdi dir="ltr">Asc</bdi> تصاعدي. النتيجة بحال <bdi dir="ltr">SELECT * FROM lecon ORDER BY debut ASC</bdi>.</p><details><summary>إلا بغينا أحدث درس فاللول، شنو نبدلو فاسم <bdi dir="ltr">méthode</bdi>؟</summary><p class="answer">كنبدلو <bdi dir="ltr">Asc</bdi> بـ <bdi dir="ltr">Desc</bdi>، وكنستعملو الاسم الجديد فـ <bdi dir="ltr">LeconService</bdi>.</p></details></section>
+<section id="step7"><small><bdi dir="ltr">JPA</bdi> وقراءة الدروس</small><h2>نختارو شنو يوصل للموبايل</h2><p>فـ <bdi dir="ltr">GestStock</bdi> عندنا <bdi dir="ltr">ProduitResponse</bdi>. هنا كنكتبو <bdi dir="ltr">LeconDto. DTO</bdi> كيعني <bdi dir="ltr">Data Transfer Object</bdi>. كنختارو فيه الحقول اللي بغينا نرسلو<bdi dir="ltr">. record</bdi> كيولّد لنا <bdi dir="ltr">constructeur</bdi> وطرق قراءة بحال <bdi dir="ltr">id()</bdi> و<bdi dir="ltr">type()</bdi>.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/lecon/LeconDto.java">LeconDto.java</a><span>lignes 5</span></div><pre><span class="line"><span class="num">5</span>public record LeconDto(Long id, String type, LocalDateTime debut, int dureeMinutes) {}</span></pre></div></details><p class="example">فهاد المثال نفس <bdi dir="ltr">4</bdi> الحقول كاينين فـ <bdi dir="ltr">Entity</bdi> و<bdi dir="ltr">DTO</bdi>. إلا زدنا حقل داخلي فـ <bdi dir="ltr">Entity</bdi> غداً، نقدر نخلي <bdi dir="ltr">JSON</bdi> ديال <bdi dir="ltr">Flutter</bdi> كيف هو.</p><details><summary>إلا عندك <bdi dir="ltr">compte</bdi> فيه <bdi dir="ltr">motDePasseHache</bdi>، واش تحطّو فـ <bdi dir="ltr">DTO</bdi> ديال <bdi dir="ltr">profil</bdi>؟</summary><p class="answer">لا. كنختارو غير المعلومات اللي خاصها توصل، بحال <bdi dir="ltr">id</bdi> و<bdi dir="ltr">role</bdi>.</p></details></section>
+<section id="step8"><small><bdi dir="ltr">JPA</bdi> وقراءة الدروس</small><h2>نحوّلو <bdi dir="ltr">Entity</bdi> لــ <bdi dir="ltr">DTO</bdi></h2><p>كتوصلنا <bdi dir="ltr">Lecon</bdi> من <bdi dir="ltr">Repository</bdi>. كنقراو الحقول بالـ <bdi dir="ltr">getters</bdi> وكنعطيوها للـ <bdi dir="ltr">constructeur</bdi> ديال <bdi dir="ltr">LeconDto</bdi> بنفس الترتيب<bdi dir="ltr">. static</bdi> كتسمح لينا نناديو على <bdi dir="ltr">LeconMapper.toDto(lecon)</bdi> مباشرة.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/lecon/LeconMapper.java">LeconMapper.java</a><span>lignes 3–9</span></div><pre><span class="line"><span class="num">3</span>final class LeconMapper {</span>
+<span class="line"><span class="num">4</span>    private LeconMapper() {}</span>
+<span class="line"><span class="num">5</span></span>
+<span class="line"><span class="num">6</span>    static LeconDto toDto(Lecon lecon) {</span>
+<span class="line"><span class="num">7</span>        return new LeconDto(lecon.getId(), lecon.getType(), lecon.getDebut(), lecon.getDureeMinutes());</span>
+<span class="line"><span class="num">8</span>    }</span>
+<span class="line"><span class="num">9</span>}</span></pre></div></details><p class="example"><bdi dir="ltr">private LeconMapper()</bdi> كتعني أن الكلاس مخصص لهاد التحويل وما محتاجينش نصايبو منه <bdi dir="ltr">objet</bdi>. فـ <bdi dir="ltr">TP04</bdi> عندك <bdi dir="ltr">ProduitMapper.toResponse</bdi>.</p><details><summary>واش <bdi dir="ltr">toDto</bdi> كتسجّل شي حاجة فـ <bdi dir="ltr">H2</bdi>؟</summary><p class="answer">لا، كتصايب <bdi dir="ltr">objet Java</bdi> جديد من بيانات كانت مقروءة من قبل.</p></details></section>
+<section id="step9"><small><bdi dir="ltr">JPA</bdi> وقراءة الدروس</small><h2>نربطو <bdi dir="ltr">Repository</bdi> بالـ <bdi dir="ltr">Mapper</bdi></h2><p><bdi dir="ltr">@Service</bdi> كتخلي <bdi dir="ltr">Spring</bdi> يدبّر هاد الكلاس. كتبنا <bdi dir="ltr">attribut</bdi> ديال <bdi dir="ltr">LeconRepository</bdi> وطلبناه فالـ <bdi dir="ltr">constructeur. this.repository</bdi> هو الحقل ديال الكلاس و<bdi dir="ltr">repository</bdi> هو المعطى اللي وصل<bdi dir="ltr">. final</bdi> كيمنعنا نبدلو المرجع من بعد.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/lecon/LeconService.java">LeconService.java</a><span>lignes 7–20</span></div><pre><span class="line"><span class="num">7</span>@Service</span>
+<span class="line"><span class="num">8</span>public class LeconService {</span>
+<span class="line"><span class="num">9</span>    private final LeconRepository repository;</span>
+<span class="line"><span class="num">10</span></span>
+<span class="line"><span class="num">11</span>    public LeconService(LeconRepository repository) {</span>
+<span class="line"><span class="num">12</span>        this.repository = repository;</span>
+<span class="line"><span class="num">13</span>    }</span>
+<span class="line"><span class="num">14</span></span>
+<span class="line"><span class="num">15</span>    public List&lt;LeconDto&gt; lister() {</span>
+<span class="line"><span class="num">16</span>        return repository.findAllByOrderByDebutAsc().stream()</span>
+<span class="line"><span class="num">17</span>                .map(LeconMapper::toDto)</span>
+<span class="line"><span class="num">18</span>                .toList();</span>
+<span class="line"><span class="num">19</span>    }</span>
+<span class="line"><span class="num">20</span>}</span></pre></div></details><p class="example">السطر <bdi dir="ltr">16</bdi> كيرجع الدروس مرتبين<bdi dir="ltr">. stream</bdi> كيسمح نعالجوهم واحد بواحد<bdi dir="ltr">. map</bdi> كتطبق <bdi dir="ltr">toDto</bdi> على كل درس<bdi dir="ltr">. toList</bdi> كتعطينا لائحة النتيجة. نفس طريقة <bdi dir="ltr">ProduitService.lister</bdi>.</p><details><summary>شنو كتعني <bdi dir="ltr">LeconMapper</bdi>::<bdi dir="ltr">toDto</bdi> إلا كتبناها بــ <bdi dir="ltr">lambda</bdi>؟</summary><p class="answer"><bdi dir="ltr">lecon</bdi> -&<bdi dir="ltr">gt</bdi>; <bdi dir="ltr">LeconMapper.toDto(lecon)</bdi>. كل <bdi dir="ltr">Lecon</bdi> كتولي <bdi dir="ltr">LeconDto</bdi>.</p></details></section>
+<section id="step10"><small><bdi dir="ltr">JPA</bdi> وقراءة الدروس</small><h2>نفتحو <bdi dir="ltr">GET /lecons</bdi></h2><p>فـ <bdi dir="ltr">GestStock</bdi> كان <bdi dir="ltr">@RequestMapping</bdi> فوق الكلاس و<bdi dir="ltr">@GetMapping</bdi> فوق <bdi dir="ltr">méthode</bdi>. هنا كتبنا المسار كامل فـ <bdi dir="ltr">@GetMapping. @RestController</bdi> كتعني أن النتيجة غادي تمشي فـ <bdi dir="ltr">body</bdi> ديال <bdi dir="ltr">HTTP. Spring</bdi> كيعطي للـ <bdi dir="ltr">constructeur</bdi> الخدمة اللي صايب من قبل.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/lecon/LeconController.java">LeconController.java</a><span>lignes 9–22</span></div><pre><span class="line"><span class="num">9</span>@RestController</span>
+<span class="line"><span class="num">10</span>@Profile("default")</span>
+<span class="line"><span class="num">11</span>public class LeconController {</span>
+<span class="line"><span class="num">12</span>    private final LeconService service;</span>
+<span class="line"><span class="num">13</span></span>
+<span class="line"><span class="num">14</span>    public LeconController(LeconService service) {</span>
+<span class="line"><span class="num">15</span>        this.service = service;</span>
+<span class="line"><span class="num">16</span>    }</span>
+<span class="line"><span class="num">17</span></span>
+<span class="line"><span class="num">18</span>    @GetMapping("/lecons")</span>
+<span class="line"><span class="num">19</span>    public List&lt;LeconDto&gt; lister() {</span>
+<span class="line"><span class="num">20</span>        return service.lister();</span>
+<span class="line"><span class="num">21</span>    }</span>
+<span class="line"><span class="num">22</span>}</span></pre></div></details><p class="example">المتصفح كيطلب <bdi dir="ltr">GET /lecons. lister</bdi> كتنادي <bdi dir="ltr">service.lister(). Spring</bdi> كيحوّل اللائحة لــ <bdi dir="ltr">JSON</bdi>. فـ <bdi dir="ltr">default</bdi> كتلقى <bdi dir="ltr">Circuit</bdi> اللول<bdi dir="ltr">. @Profile("default")</bdi> كتحدّد فين هاد <bdi dir="ltr">Controller</bdi> كيخدم.</p><details><summary>شكون رتّب الدروس وشكون حوّل النتيجة لــ <bdi dir="ltr">JSON</bdi>؟</summary><p class="answer"><bdi dir="ltr">Repository</bdi> طلب الترتيب فالقاعدة<bdi dir="ltr">. Spring MVC</bdi> كيحوّل <bdi dir="ltr">DTO</bdi> لــ <bdi dir="ltr">JSON</bdi> فالجواب.</p></details></section>
+<section id="step11"><small><bdi dir="ltr">JPA</bdi> وقراءة الدروس</small><h2>نتأكدو من النتيجة بــ<bdi dir="ltr">JUnit</bdi></h2><p><bdi dir="ltr">@SpringBootTest</bdi> كيشغّل التطبيق فـ <bdi dir="ltr">port</bdi> عشوائي للتجربة<bdi dir="ltr">. @Test</bdi> كتعلم على <bdi dir="ltr">méthode</bdi> الاختبار<bdi dir="ltr">. RestClient</bdi> كيدير <bdi dir="ltr">HTTP GET</bdi> وكيقرا الناتج فالـ <bdi dir="ltr">tableau</bdi> ديال <bdi dir="ltr">LeconDto</bdi>.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/test/java/ma/ensmr/edudrive/LeconApiTest.java">LeconApiTest.java</a><span>lignes 11–23</span></div><pre><span class="line"><span class="num">11</span>@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)</span>
+<span class="line"><span class="num">12</span>class LeconApiTest {</span>
+<span class="line"><span class="num">13</span>    @Test</span>
+<span class="line"><span class="num">14</span>    void retourneLesLeconsParOrdreChronologique(@LocalServerPort int port) {</span>
+<span class="line"><span class="num">15</span>        LeconDto[] lecons = RestClient.create("http://localhost:" + port)</span>
+<span class="line"><span class="num">16</span>                .get().uri("/lecons").retrieve().body(LeconDto[].class);</span>
+<span class="line"><span class="num">17</span></span>
+<span class="line"><span class="num">18</span>        assertThat(lecons).extracting(LeconDto::type)</span>
+<span class="line"><span class="num">19</span>                .containsExactly("Circuit", "Conduite en ville");</span>
+<span class="line"><span class="num">20</span>        assertThat(lecons[0].debut()).isBefore(lecons[1].debut());</span>
+<span class="line"><span class="num">21</span>        assertThat(lecons[0].dureeMinutes()).isEqualTo(30);</span>
+<span class="line"><span class="num">22</span>    }</span>
+<span class="line"><span class="num">23</span>}</span></pre></div></details><p class="example"><bdi dir="ltr">assertThat</bdi> كيقارن النتيجة بالمتوقع. هنا كنشوفو الترتيب، الوقت ومدة أول درس. باش تعاود غير هاد الاختبار من <bdi dir="ltr">backend</bdi> شغّل <bdi dir="ltr">.\mvnw.cmd test "-Dtest=LeconApiTest"</bdi>.</p><details><summary>إلا حيدنا <bdi dir="ltr">OrderByDebutAsc</bdi> وبدا الدرس ديال <bdi dir="ltr">14:00</bdi> كيبان اللول، فين يبان المشكل؟</summary><p class="answer">فـ <bdi dir="ltr">containsExactly</bdi> وفـ <bdi dir="ltr">isBefore</bdi>، حيث الاختبار كيتحقق من الترتيب.</p></details></section>
+<section id="step12"><small>التسجيل والاتصال</small><h2>نكتبو أول <bdi dir="ltr">POST</bdi> ديال <bdi dir="ltr">p1</bdi></h2><p>خاصنا نحدّدو شنو غادي يرسل الطالب<bdi dir="ltr">. record Inscription</bdi> فيه <bdi dir="ltr">contact</bdi> و<bdi dir="ltr">nom</bdi> و<bdi dir="ltr">motDePasse. @NotBlank</bdi> كتمنع الفراغ و<bdi dir="ltr">@Size</bdi> كتحدد الحجم<bdi dir="ltr">. @RequestBody</bdi> كيحوّل <bdi dir="ltr">JSON</bdi> لــ <bdi dir="ltr">Inscription. @Valid</bdi> كيطبّق القيود قبل ما ندخلو للـ <bdi dir="ltr">méthode</bdi>.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/auth/InscriptionController.java">InscriptionController.java</a><span>lignes 21–32</span></div><pre><span class="line"><span class="num">21</span>    record Inscription(@NotBlank @Size(max = 180) String contact, @NotBlank @Size(max = 90) String nom,</span>
+<span class="line"><span class="num">22</span>                       @NotBlank @Size(max = 72) String motDePasse) {}</span>
+<span class="line"><span class="num">23</span>    record Contact(@NotBlank @Size(max = 180) String contact) {}</span>
+<span class="line"><span class="num">24</span>    record Activation(@NotBlank @Size(max = 180) String contact, @NotBlank @Pattern(regexp = "[0-9]{6}") String code) {}</span>
+<span class="line"><span class="num">25</span>    record Reinitialisation(@NotBlank @Size(max = 180) String contact, @NotBlank @Pattern(regexp = "[0-9]{6}") String code,</span>
+<span class="line"><span class="num">26</span>                            @NotBlank @Size(max = 72) String motDePasse) {}</span>
+<span class="line"><span class="num">27</span></span>
+<span class="line"><span class="num">28</span>    @PostMapping("/inscription")</span>
+<span class="line"><span class="num">29</span>    @ResponseStatus(HttpStatus.CREATED)</span>
+<span class="line"><span class="num">30</span>    InscriptionService.Envoi inscrire(@Valid @RequestBody Inscription requete) {</span>
+<span class="line"><span class="num">31</span>        return service.inscrire(requete.contact(), requete.nom(), requete.motDePasse());</span>
+<span class="line"><span class="num">32</span>    }</span></pre></div></details><p class="example">فوق الكلاس كاين <bdi dir="ltr">@RequestMapping("/auth")</bdi>. كنزيدو عليه <bdi dir="ltr">/inscription</bdi>. بحال <bdi dir="ltr">ProduitRequest</bdi> فـ <bdi dir="ltr">GestStock</bdi>، إلا كان الطلب صحيح كنعيطو للـ <bdi dir="ltr">service</bdi>. هنا النجاح <bdi dir="ltr">201</bdi>.</p><details><summary>شنو يوقع إلا صيفطتي <bdi dir="ltr">nom</bdi> فيه غير مسافات؟</summary><p class="answer"><bdi dir="ltr">@NotBlank</bdi> كتوقف الطلب وكيجي <bdi dir="ltr">400</bdi> قبل ما نصايبو الحساب.</p></details></section>
+<section id="step13"><small>التسجيل والاتصال</small><h2>الحساب كيتسجّل قبل ما يتفعّل</h2><p>الـ <bdi dir="ltr">service</bdi> كنرتبو فيه الخطوات<bdi dir="ltr">. contact(saisie)</bdi> كينظّم الإيميل أو رقم الهاتف<bdi dir="ltr">. nom.strip()</bdi> كتحيد المسافات من الطرفين<bdi dir="ltr">. hacher</bdi> كيتحقق من شروط كلمة السر وكيستعمل <bdi dir="ltr">BCrypt. inscrireEleve</bdi> كيسجل حساب <bdi dir="ltr">ELEVE</bdi> بحالة <bdi dir="ltr">actif=false</bdi>.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/auth/InscriptionService.java">InscriptionService.java</a><span>lignes 63–68</span></div><pre><span class="line"><span class="num">63</span>    synchronized Envoi inscrire(String saisie, String nom, String motDePasse) {</span>
+<span class="line"><span class="num">64</span>        String contact = contact(saisie);</span>
+<span class="line"><span class="num">65</span>        var compte = comptes.inscrireEleve(contact, nom.strip(), hacher(motDePasse));</span>
+<span class="line"><span class="num">66</span>        envoyer(contact, compte.id(), Motif.ACTIVATION);</span>
+<span class="line"><span class="num">67</span>        return new Envoi(VALIDITE);</span>
+<span class="line"><span class="num">68</span>    }</span></pre></div></details><p class="example">فـ <bdi dir="ltr">p1</bdi>، <bdi dir="ltr">ComptesDemo</bdi> كيخزن الحسابات فـ <bdi dir="ltr">Map. envoyer</bdi> كيسيفط كود التفعيل للقناة المحلية. فـ <bdi dir="ltr">HTTP</bdi> كيرجع غير <bdi dir="ltr">expiresIn</bdi> بقيمة <bdi dir="ltr">600</bdi> ثانية.</p><details><summary>علاش كنقدر ناخد <bdi dir="ltr">201</bdi> فالتسجيل و<bdi dir="ltr">401</bdi> إلا جربت ندخل مباشرة؟</summary><p class="answer">الحساب تخلق، وباقي خاص يتفعّل بالكود قبل <bdi dir="ltr">connexion</bdi>.</p></details></section>
+<section id="step14"><small>التسجيل والاتصال</small><h2>تفعيل الحساب واسترجاع كلمة السر</h2><p>كنولّدو <bdi dir="ltr">6</bdi> خانات، وحتى إلا بدا الكود بصفر كنحتافظو به كـ <bdi dir="ltr">String</bdi>. كنخزنو الكود مع الغرض والوقت اللي غادي يسالي فيه. فـ <bdi dir="ltr">p1</bdi> كيبان فـ <bdi dir="ltr">console</bdi> ديال السيرفر<bdi dir="ltr">. consommer</bdi> من السطر <bdi dir="ltr">106</bdi> كيتحقق من الصلاحية وعدد المحاولات وكيحيد الكود بعد النجاح.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/auth/InscriptionService.java">InscriptionService.java</a><span>lignes 89–104</span></div><pre><span class="line"><span class="num">89</span>    private void envoyer(String contact, long id, Motif motif) {</span>
+<span class="line"><span class="num">90</span>        String valeur = String.format(Locale.ROOT, "%06d", aleatoire.nextInt(1_000_000));</span>
+<span class="line"><span class="num">91</span>        codes.put(contact, new Code(id, motif, valeur, horloge.instant().plusSeconds(VALIDITE), 0));</span>
+<span class="line"><span class="num">92</span>        canal.envoyer(contact, motif.name(), valeur);</span>
+<span class="line"><span class="num">93</span>    }</span>
+<span class="line"><span class="num">94</span></span>
+<span class="line"><span class="num">95</span>    synchronized void activer(String saisie, String valeur) {</span>
+<span class="line"><span class="num">96</span>        comptes.activer(consommer(contact(saisie), valeur, Motif.ACTIVATION));</span>
+<span class="line"><span class="num">97</span>    }</span>
+<span class="line"><span class="num">98</span></span>
+<span class="line"><span class="num">99</span>    synchronized void reinitialiser(String saisie, String valeur, String motDePasse) {</span>
+<span class="line"><span class="num">100</span>        String hachage = hacher(motDePasse);</span>
+<span class="line"><span class="num">101</span>        long id = consommer(contact(saisie), valeur, Motif.REINITIALISATION);</span>
+<span class="line"><span class="num">102</span>        comptes.changerMotDePasse(id, hachage);</span>
+<span class="line"><span class="num">103</span>        jetons.revoquer(id);</span>
+<span class="line"><span class="num">104</span>    }</span></pre></div></details><p class="example"><bdi dir="ltr">activer</bdi> كتفعّل الحساب<bdi dir="ltr">. reinitialiser</bdi> كتحفظ هاش جديد و<bdi dir="ltr">jetons.revoquer</bdi> كتسد جلسات نفس الحساب<bdi dir="ltr">. synchronized</bdi> كينظم دخول الطلبات لهاد الطرق على نفس <bdi dir="ltr">instance</bdi>.</p><details><summary>واش نقدر نستعمل كود التفعيل مرة ثانية أو باش نبدّل كلمة السر؟</summary><p class="answer">لا. كل كود عندو الغرض ديالو، وكيتمسح ملي كيتستعمل. بعد <bdi dir="ltr">5</bdi> أخطاء كيتسد حتى يتعاود الإرسال.</p></details></section>
+<section id="step15"><small>التسجيل والاتصال</small><h2>نستقبلو طلب <bdi dir="ltr">connexion</bdi></h2><p>بدا بالـ <bdi dir="ltr">DTO Connexion</bdi>. فالـ <bdi dir="ltr">POST /auth/connexion</bdi> كيدخل <bdi dir="ltr">JSON</bdi>، ومن بعد <bdi dir="ltr">auth.connecter</bdi> كتخدم بالـ <bdi dir="ltr">contact</bdi> والـ <bdi dir="ltr">motDePasse. ResponseEntity</bdi> كتخلينا نختارو <bdi dir="ltr">status</bdi> و<bdi dir="ltr">body</bdi>.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/auth/AuthController.java">AuthController.java</a><span>lignes 26–36</span></div><pre><span class="line"><span class="num">26</span>    record Connexion(@NotBlank @Size(max = 180) String contact, @NotBlank @Size(max = 72) String motDePasse) {}</span>
+<span class="line"><span class="num">27</span>    record Code(@NotBlank String defiId, @NotBlank @Pattern(regexp = "[0-9]{6}") String code) {}</span>
+<span class="line"><span class="num">28</span>    record Renouvellement(@NotBlank @Size(max = 4096) String refreshToken) {}</span>
+<span class="line"><span class="num">29</span>    record Profil(long id, String role) {}</span>
+<span class="line"><span class="num">30</span></span>
+<span class="line"><span class="num">31</span>    @PostMapping("/auth/connexion")</span>
+<span class="line"><span class="num">32</span>    ResponseEntity&lt;?&gt; connecter(@Valid @RequestBody Connexion demande) {</span>
+<span class="line"><span class="num">33</span>        Object resultat = auth.connecter(demande.contact(), demande.motDePasse());</span>
+<span class="line"><span class="num">34</span>        return ResponseEntity.status(resultat instanceof Authentification.Verification ? HttpStatus.ACCEPTED : HttpStatus.OK)</span>
+<span class="line"><span class="num">35</span>                .body(resultat);</span>
+<span class="line"><span class="num">36</span>    }</span></pre></div></details><p class="example">جرب فـ <bdi dir="ltr">Swagger</bdi> هاد <bdi dir="ltr">JSON</bdi> ديال التجربة. <bdi dir="ltr">{"contact":"eleve1@demo.test","motDePasse":"DemoEdu!26"}</bdi>. الطالب كياخد <bdi dir="ltr">200</bdi>. إلا كانت النتيجة <bdi dir="ltr">Verification</bdi> ديال <bdi dir="ltr">admin</bdi>، كنرجعو <bdi dir="ltr">202</bdi> باش يكمل <bdi dir="ltr">TOTP</bdi>.</p><details><summary>فـ <bdi dir="ltr">Java</bdi> شنو كتعني <bdi dir="ltr">condition ? A</bdi> : <bdi dir="ltr">B</bdi> ؟</summary><p class="answer">إلا كانت <bdi dir="ltr">condition</bdi> صحيحة كنختارو <bdi dir="ltr">A</bdi>، إلا كانت خاطئة كنختارو <bdi dir="ltr">B</bdi>.</p></details></section>
+<section id="step16"><small>التسجيل والاتصال</small><h2>كيفاش كيتحقق من كلمة السر؟</h2><p>كنقلبو على الحساب بــ <bdi dir="ltr">contact. Optional</bdi> كيقدر يكون خاوي<bdi dir="ltr">. orElse(null)</bdi> كيرجع <bdi dir="ltr">null</bdi> إلا ما لقيناهش<bdi dir="ltr">. encoder.matches</bdi> كيقارن كلمة السر مع الهاش المخزّن. الحساب خاصو يكون <bdi dir="ltr">actif</bdi>.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/auth/Authentification.java">Authentification.java</a><span>lignes 48–60</span></div><pre><span class="line"><span class="num">48</span>    Object connecter(String contact, String motDePasse) {</span>
+<span class="line"><span class="num">49</span>        Compte compte = comptes.parContact(InscriptionService.contact(contact)).orElse(null);</span>
+<span class="line"><span class="num">50</span>        String hachage = compte == null ? hachageFactice : compte.motDePasseHache();</span>
+<span class="line"><span class="num">51</span>        if (!encoder.matches(motDePasse, hachage) || compte == null || !compte.actif()) {</span>
+<span class="line"><span class="num">52</span>            throw ErreurApi.authentification();</span>
+<span class="line"><span class="num">53</span>        }</span>
+<span class="line"><span class="num">54</span>        if (compte.role() != Compte.Role.ADMINISTRATEUR) {</span>
+<span class="line"><span class="num">55</span>            return jetons.ouvrir(compte);</span>
+<span class="line"><span class="num">56</span>        }</span>
+<span class="line"><span class="num">57</span>        if (cle == null) {</span>
+<span class="line"><span class="num">58</span>            throw new ErreurApi(HttpStatus.SERVICE_UNAVAILABLE, "TOTP_NON_CONFIGURE",</span>
+<span class="line"><span class="num">59</span>                    "Le second facteur administrateur doit être configuré.", null);</span>
+<span class="line"><span class="num">60</span>        }</span></pre></div></details><p class="example">الرمز || كيعني أو، و! كتعكس النتيجة. إلا كانت شي حالة من حالات الرفض كنرجعو <bdi dir="ltr">401</bdi>. إلا كان الطالب صحيح كنفتحو <bdi dir="ltr">session</bdi>. الـ <bdi dir="ltr">admin</bdi> خاصو حتى <bdi dir="ltr">code TOTP</bdi> وخص الإعداد يكون موجود.</p><details><summary>علاش كاين <bdi dir="ltr">hachageFactice</bdi>؟</summary><p class="answer">باش حتى ملي الحساب ما كاينش يتدار تحقق ديال <bdi dir="ltr">BCrypt</bdi> قبل الرفض.</p></details></section>
+<section id="step17"><small><bdi dir="ltr">JWT</bdi> والـ <bdi dir="ltr">planning</bdi></small><h2>شنو كاين داخل <bdi dir="ltr">JWT</bdi>؟</h2><p>كنصايبو جوج <bdi dir="ltr">jetons</bdi> موقعين<bdi dir="ltr">. subject</bdi> هو <bdi dir="ltr">ID</bdi> ديال الحساب، <bdi dir="ltr">role</bdi> هو الدور، <bdi dir="ltr">sid</bdi> هو <bdi dir="ltr">ID</bdi> ديال الجلسة و<bdi dir="ltr">usage</bdi> كيميز <bdi dir="ltr">access</bdi> و<bdi dir="ltr">refresh. issuedAt</bdi> و<bdi dir="ltr">expiresAt</bdi> فيهما وقت الإصدار والنهاية.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/auth/Jetons.java">Jetons.java</a><span>lignes 104–119</span></div><pre><span class="line"><span class="num">104</span>    private Reponse emettre(Compte compte, String session) {</span>
+<span class="line"><span class="num">105</span>        Instant maintenant = horloge.instant();</span>
+<span class="line"><span class="num">106</span>        Jwt acces = signer(compte, session, "access", maintenant, ACCES);</span>
+<span class="line"><span class="num">107</span>        Jwt refresh = signer(compte, session, "refresh", maintenant, RENOUVELLEMENT);</span>
+<span class="line"><span class="num">108</span>        sessions.put(session, new Session(compte.id(), refresh.getId(), refresh.getExpiresAt()));</span>
+<span class="line"><span class="num">109</span>        return new Reponse(acces.getTokenValue(), refresh.getTokenValue(), ACCES.toSeconds(),</span>
+<span class="line"><span class="num">110</span>                compte.id(), compte.role().name());</span>
+<span class="line"><span class="num">111</span>    }</span>
+<span class="line"><span class="num">112</span></span>
+<span class="line"><span class="num">113</span>    private Jwt signer(Compte compte, String session, String usage, Instant maintenant, Duration duree) {</span>
+<span class="line"><span class="num">114</span>        var claims = JwtClaimsSet.builder()</span>
+<span class="line"><span class="num">115</span>                .issuer(EMETTEUR).subject(Long.toString(compte.id())).id(UUID.randomUUID().toString())</span>
+<span class="line"><span class="num">116</span>                .issuedAt(maintenant).expiresAt(maintenant.plus(duree))</span>
+<span class="line"><span class="num">117</span>                .claim("sid", session).claim("usage", usage).claim("role", compte.role().name()).build();</span>
+<span class="line"><span class="num">118</span>        return encodeur.encode(JwtEncoderParameters.from(JwsHeader.with(SignatureAlgorithm.RS256).build(), claims));</span>
+<span class="line"><span class="num">119</span>    }</span></pre></div></details><p class="example">فهاد المشروع <bdi dir="ltr">accessToken</bdi> صالح <bdi dir="ltr">15</bdi> دقيقة، <bdi dir="ltr">refreshToken</bdi> سبعة أيام. فـ <bdi dir="ltr">Swagger</bdi> استعمل <bdi dir="ltr">Authorize</bdi> ولسّق غير <bdi dir="ltr">accessToken</bdi>. من بعد جرب <bdi dir="ltr">GET /moi</bdi>، غادي تشوف <bdi dir="ltr">id</bdi> و<bdi dir="ltr">role</bdi>.</p><details><summary>واش <bdi dir="ltr">token</bdi> ديال <bdi dir="ltr">refresh</bdi> نقدر نستعملو فـ <bdi dir="ltr">GET /lecons</bdi>؟</summary><p class="answer">لا. كنستعملوه فـ <bdi dir="ltr">POST /auth/renouvellement. verifier</bdi> كيتحقق من <bdi dir="ltr">usage</bdi> ومدة الصلاحية والجلسة.</p></details></section>
+<section id="step18"><small><bdi dir="ltr">JWT</bdi> والـ <bdi dir="ltr">planning</bdi></small><h2>شكون يقدر يدخل لكل <bdi dir="ltr">route</bdi>؟</h2><p><bdi dir="ltr">Spring Security</bdi> كيفحص الطلب قبل الـ <bdi dir="ltr">Controller. GET /lecons</bdi> عند الطالب والمونيتور والسكرتارية<bdi dir="ltr">. POST /lecons</bdi> خاص بالطالب. الإحصائيات للـ <bdi dir="ltr">admin</bdi>. أي <bdi dir="ltr">route</bdi> ما عطيناش ليها الإذن كتترفض.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/auth/ConfigurationSecurite.java">ConfigurationSecurite.java</a><span>lignes 77–89</span></div><pre><span class="line"><span class="num">77</span>                        .requestMatchers("/moi", "/auth/deconnexion").authenticated()</span>
+<span class="line"><span class="num">78</span>                        .requestMatchers(HttpMethod.GET, "/lecons").hasAnyRole("ELEVE", "MONITEUR", "SECRETAIRE")</span>
+<span class="line"><span class="num">79</span>                        .requestMatchers(HttpMethod.GET, "/moi/forfait", "/creneaux").hasRole("ELEVE")</span>
+<span class="line"><span class="num">80</span>                        .requestMatchers(HttpMethod.POST, "/lecons", "/lecons/*/annulation").hasRole("ELEVE")</span>
+<span class="line"><span class="num">81</span>                        .requestMatchers(HttpMethod.POST, "/lecons/*/demarrage", "/lecons/*/fin",</span>
+<span class="line"><span class="num">82</span>                                "/lecons/*/absence", "/lecons/*/evaluations").hasRole("MONITEUR")</span>
+<span class="line"><span class="num">83</span>                        .requestMatchers(HttpMethod.GET, "/eleves/*/livret").hasAnyRole("ELEVE", "MONITEUR")</span>
+<span class="line"><span class="num">84</span>                        .requestMatchers(HttpMethod.GET, "/eleves/soldes", "/vehicules/disponibles").hasRole("SECRETAIRE")</span>
+<span class="line"><span class="num">85</span>                        .requestMatchers(HttpMethod.GET, "/statistiques").hasRole("ADMINISTRATEUR")</span>
+<span class="line"><span class="num">86</span>                        .anyRequest().denyAll())</span>
+<span class="line"><span class="num">87</span>                .oauth2ResourceServer(oauth -&gt; oauth</span>
+<span class="line"><span class="num">88</span>                        .authenticationEntryPoint((req, res, ex) -&gt; erreur(res, json, ErreurApi.authentification()))</span>
+<span class="line"><span class="num">89</span>                        .jwt(jwt -&gt; jwt.decoder(decodeur).jwtAuthenticationConverter(convertisseur)))</span></pre></div></details><p class="example">ملي كتستعمل <bdi dir="ltr">Swagger</bdi> بلا <bdi dir="ltr">token</bdi> فـ <bdi dir="ltr">GET /lecons</bdi> كتاخد <bdi dir="ltr">401</bdi>. ملي كتدخل بحساب الطالب وتطلب <bdi dir="ltr">GET /statistiques</bdi> كتاخد <bdi dir="ltr">403</bdi>. هادي هي الفرق بين معرفة شكون نتا ومعرفة شنو مسموح ليك.</p><details><summary>فين كنمنعو طالب من رؤية درس ديال طالب آخر؟</summary><p class="answer">السيكيوريتي كتسمح بالدخول للمسار<bdi dir="ltr">. PlanningService</bdi> كيتحقق من صاحب كل درس.</p></details></section>
+<section id="step19"><small><bdi dir="ltr">JWT</bdi> والـ <bdi dir="ltr">planning</bdi></small><h2>واجهة <bdi dir="ltr">Planning</bdi> وعلاقتها بــ <bdi dir="ltr">P3</bdi></h2><p>فـ <bdi dir="ltr">p1</bdi> كنستعملو <bdi dir="ltr">interface Planning</bdi>. فيها أنواع البيانات والعقد ديال الطرق اللي محتاجها الـ <bdi dir="ltr">service. Creneau</bdi> عندو الوقت والمدة والموارد<bdi dir="ltr">. Lecon</bdi> كترتبط بالطالب وكتحمل <bdi dir="ltr">statut</bdi> ديالها.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/planning/Planning.java">Planning.java</a><span>lignes 9–18</span></div><pre><span class="line"><span class="num">9</span>public interface Planning {</span>
+<span class="line"><span class="num">10</span>    enum Statut { CONFIRMEE, EN_COURS, TERMINEE, ANNULEE, ABSENT }</span>
+<span class="line"><span class="num">11</span></span>
+<span class="line"><span class="num">12</span>    record Creneau(long id, LocalDateTime debut, int dureeMinutes, String type,</span>
+<span class="line"><span class="num">13</span>                   long moniteurId, long vehiculeId, String lieu, boolean disponible) {</span>
+<span class="line"><span class="num">14</span>        public LocalDateTime fin() { return debut.plusMinutes(dureeMinutes); }</span>
+<span class="line"><span class="num">15</span>    }</span>
+<span class="line"><span class="num">16</span></span>
+<span class="line"><span class="num">17</span>    record Lecon(long id, long eleveId, Creneau creneau, long creneauReserve, String operationId,</span>
+<span class="line"><span class="num">18</span>                 Statut statut, LocalDateTime debutReel, LocalDateTime finReelle) {}</span></pre></div></details><p class="example">الـ <bdi dir="ltr">record</bdi> فيه طرق قراءة بحال <bdi dir="ltr">debut(). fin()</bdi> حسبناها بيدنا من <bdi dir="ltr">debut.plusMinutes. PlanningH2</bdi> كيطبق الواجهة باستعمال <bdi dir="ltr">JdbcClient. P3</bdi> يقدر يوفر تنفيذ آخر لقاعدة الفريق.</p><details><summary>علاش عندنا <bdi dir="ltr">creneau</bdi> و<bdi dir="ltr">creneauReserve</bdi>؟</summary><p class="answer">الأول هو الموعد الحالي. الثاني رقم الموعد الأول اللي تسجّل وقت الحجز، باش نعرفو نفس الطلب من بعد <bdi dir="ltr">report</bdi>.</p></details></section>
+<section id="step20"><small><bdi dir="ltr">JWT</bdi> والـ <bdi dir="ltr">planning</bdi></small><h2><bdi dir="ltr">GET /lecons</bdi> فـ <bdi dir="ltr">p1</bdi></h2><p>هادي هي الطريقة اللي كتشوفها وانت مشغّل <bdi dir="ltr">p1. @AuthenticationPrincipal</bdi> كيعطينا <bdi dir="ltr">JWT</bdi> اللي تحقق منو <bdi dir="ltr">Spring. id(jwt)</bdi> كيحوّل <bdi dir="ltr">subject</bdi> من <bdi dir="ltr">String</bdi> لــ <bdi dir="ltr">long. role(jwt)</bdi> كيرجع قيمة من <bdi dir="ltr">enum</bdi>.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/planning/PlanningController.java">PlanningController.java</a><span>lignes 26–34</span></div><pre><span class="line"><span class="num">26</span>    private long id(Jwt jwt) { return Long.parseLong(jwt.getSubject()); }</span>
+<span class="line"><span class="num">27</span>    private Compte.Role role(Jwt jwt) { return Compte.Role.valueOf(jwt.getClaimAsString("role")); }</span>
+<span class="line"><span class="num">28</span></span>
+<span class="line"><span class="num">29</span>    @GetMapping("/lecons")</span>
+<span class="line"><span class="num">30</span>    List&lt;PlanningService.VueLecon&gt; lister(@AuthenticationPrincipal Jwt jwt,</span>
+<span class="line"><span class="num">31</span>            @RequestParam(required = false) LocalDate date, @RequestParam(required = false) Long moniteurId,</span>
+<span class="line"><span class="num">32</span>            @RequestParam(required = false) Long vehiculeId) {</span>
+<span class="line"><span class="num">33</span>        return service.lister(id(jwt), role(jwt), date, moniteurId, vehiculeId);</span>
+<span class="line"><span class="num">34</span>    }</span></pre></div></details><p class="example">بحال <bdi dir="ltr">nom</bdi> و<bdi dir="ltr">categorieId</bdi> فـ <bdi dir="ltr">GestStock</bdi>، <bdi dir="ltr">@RequestParam</bdi> كيقرا الفلاتر اللي فالرابط<bdi dir="ltr">. required=false</bdi> كتعني اختيارية. جرب <bdi dir="ltr">GET /lecons?vehiculeId=301</bdi> بعد الحجز.</p><details><summary>واش إلا كتبنا <bdi dir="ltr">vehiculeId=301</bdi> كنقدرو نشوفو جميع الدروس ديال هاد الطوموبيل؟</summary><p class="answer">كتشوف غير الدروس اللي الدور والحساب ديالك كيخليوك تشوفهم.</p></details></section>
+<section id="step21"><small><bdi dir="ltr">JWT</bdi> والـ <bdi dir="ltr">planning</bdi></small><h2>نكتبو شروط الفلترة</h2><p>كنجيبو اللائحة من <bdi dir="ltr">planning.lecons()</bdi>. أول <bdi dir="ltr">filter</bdi> كيعتمد على الدور. الطالب كيشوف الدروس ديالو، المونيتور اللي تعيّنو ليه، والسكرتارية الكل<bdi dir="ltr">. switch</bdi> كيختار الشرط المناسب.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/planning/PlanningService.java">PlanningService.java</a><span>lignes 50–63</span></div><pre><span class="line"><span class="num">50</span>    @Transactional(readOnly = true)</span>
+<span class="line"><span class="num">51</span>    List&lt;VueLecon&gt; lister(long id, Compte.Role role, LocalDate date, Long moniteur, Long vehicule) {</span>
+<span class="line"><span class="num">52</span>        return planning.lecons().stream()</span>
+<span class="line"><span class="num">53</span>                .filter(l -&gt; switch (role) {</span>
+<span class="line"><span class="num">54</span>                    case ELEVE -&gt; l.eleveId() == id;</span>
+<span class="line"><span class="num">55</span>                    case MONITEUR -&gt; l.creneau().moniteurId() == id;</span>
+<span class="line"><span class="num">56</span>                    case SECRETAIRE -&gt; true;</span>
+<span class="line"><span class="num">57</span>                    case ADMINISTRATEUR -&gt; false;</span>
+<span class="line"><span class="num">58</span>                })</span>
+<span class="line"><span class="num">59</span>                .filter(l -&gt; date == null || date.equals(l.creneau().debut().toLocalDate()))</span>
+<span class="line"><span class="num">60</span>                .filter(l -&gt; moniteur == null || moniteur == l.creneau().moniteurId())</span>
+<span class="line"><span class="num">61</span>                .filter(l -&gt; vehicule == null || vehicule == l.creneau().vehiculeId())</span>
+<span class="line"><span class="num">62</span>                .map(this::vue).toList();</span>
+<span class="line"><span class="num">63</span>    }</span></pre></div></details><p class="example">فـ <bdi dir="ltr">Java</bdi>، || كتعني أو. ملي <bdi dir="ltr">date</bdi> كتكون <bdi dir="ltr">null</bdi> كنمرّرو الدروس بلا فلترة حسب التاريخ. من بعد كنطبّقو فلتر المونيتور والطوموبيل<bdi dir="ltr">. map(this</bdi>::<bdi dir="ltr">vue)</bdi> كتوجد <bdi dir="ltr">DTO</bdi> ديال العرض.</p><details><summary>قبل أول حجز، علاش <bdi dir="ltr">eleve1</bdi> يقدر يلقى [] بينما <bdi dir="ltr">moniteur2</bdi> كيشوف درس؟</summary><p class="answer">فـ <bdi dir="ltr">p1</bdi> كاين درس تجريبي <bdi dir="ltr">700</bdi> ديال <bdi dir="ltr">Lina</bdi> مع <bdi dir="ltr">moniteur2. Sara</bdi> مازال ما عندها حتى درس.</p></details></section>
+<section id="step22"><small><bdi dir="ltr">JWT</bdi> والـ <bdi dir="ltr">planning</bdi></small><h2>نختارو موعد حقيقي من الداتا</h2><p>فـ <bdi dir="ltr">p1-demo.sql</bdi> كل سطر كيعطي رقم الموعد، البداية، المدة، النوع، المونيتور، الطوموبيل والبلاصة<bdi dir="ltr">. 501</bdi> و<bdi dir="ltr">502</bdi> بجوج مع <bdi dir="ltr">10:00</bdi> فـ <bdi dir="ltr">J+3</bdi>، مدتهما ساعة، ونفس الطوموبيل <bdi dir="ltr">301</bdi>.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/resources/p1-demo.sql">p1-demo.sql</a><span>lignes 39–45</span></div><pre><span class="line"><span class="num">39</span>INSERT INTO p1_creneau VALUES</span>
+<span class="line"><span class="num">40</span>    (501, DATEADD('HOUR', 10, CAST(CURRENT_DATE + 3 AS TIMESTAMP)), 60, 'Circuit', 201, 301, 'Circuit A'),</span>
+<span class="line"><span class="num">41</span>    (502, DATEADD('HOUR', 10, CAST(CURRENT_DATE + 3 AS TIMESTAMP)), 60, 'Circuit', 202, 301, 'Circuit B'),</span>
+<span class="line"><span class="num">42</span>    (503, DATEADD('HOUR', 10, CAST(CURRENT_DATE + 3 AS TIMESTAMP)), 60, 'Conduite en ville', 201, 302, 'Agence'),</span>
+<span class="line"><span class="num">43</span>    (504, DATEADD('HOUR', 10, CAST(CURRENT_DATE + 3 AS TIMESTAMP)), 60, 'Conduite en ville', 202, 302, 'Agence'),</span>
+<span class="line"><span class="num">44</span>    (505, DATEADD('HOUR', 11, CAST(CURRENT_DATE + 3 AS TIMESTAMP)), 30, 'Circuit', 201, 301, 'Circuit A'),</span>
+<span class="line"><span class="num">45</span>    (506, DATEADD('HOUR', 12, CAST(CURRENT_DATE + 3 AS TIMESTAMP)), 90, 'Autoroute', 202, 302, 'Agence'),</span></pre></div></details><p class="example">كنلقاو المواعيد بــ <bdi dir="ltr">GET /creneaux?moniteurId=201</bdi>&<bdi dir="ltr">amp</bdi>;<bdi dir="ltr">dureeMinutes=60</bdi>. فـ <bdi dir="ltr">ReservationService.disponibles</bdi> كيتطبق شرط الوقت والتوفر قبل الفلاتر. جرب على قاعدة جديدة.</p><details><summary>واش إلا كان <bdi dir="ltr">501</bdi> خاوي بالضرورة <bdi dir="ltr">502</bdi> يقدر يتحجز من بعدو؟</summary><p class="answer">إلا تحجز <bdi dir="ltr">501</bdi>، راه الطوموبيل <bdi dir="ltr">301</bdi> ولات مشغولة حتى <bdi dir="ltr">11:00</bdi><bdi dir="ltr">. 502</bdi> غادي يتعارض معاه.</p></details></section>
+<section id="step23"><small>الحجز خطوة بخطوة</small><h2>شنو خاص الطالب يرسل للحجز؟</h2><p>كنبداو بالـ <bdi dir="ltr">DTO</bdi> ديال الدخول<bdi dir="ltr">. @Positive</bdi> كتعني الأرقام خاصها تكون أكبر من صفر<bdi dir="ltr">. @Pattern</bdi> كتحدد شنو مسموح فـ <bdi dir="ltr">operationId</bdi>. هاد المعرف كيميز محاولة الحجز باش إلا تقطع النت نعاودو نفس الطلب.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/planning/ReservationController.java">ReservationController.java</a><span>lignes 26–27</span></div><pre><span class="line"><span class="num">26</span>    record Demande(@Positive long creneauId, @Positive long moniteurId, @Positive long vehiculeId,</span>
+<span class="line"><span class="num">27</span>                   @Positive int dureeMinutes, @NotBlank @Pattern(regexp = "[a-zA-Z0-9_-]{1,80}") String operationId) {}</span></pre></div></details><p class="example">جرب فـ <bdi dir="ltr">POST /lecons</bdi> من بعد <bdi dir="ltr">Authorize</bdi>. <bdi dir="ltr">{"creneauId":501,"moniteurId":201,"vehiculeId":301,"dureeMinutes":60,"operationId":"demo-a-01"}</bdi>. هاد المثال ديال قاعدة جديدة.</p><details><summary>فين هو <bdi dir="ltr">eleveId</bdi> فـ <bdi dir="ltr">JSON</bdi>؟</summary><p class="answer">الموبايل ما كيسيفطوش. السيرفر كيعرف الطالب من <bdi dir="ltr">JWT</bdi> ديالو.</p></details></section>
+<section id="step24"><small>الحجز خطوة بخطوة</small><h2>من <bdi dir="ltr">JSON</bdi> حتى <bdi dir="ltr">Service</bdi></h2><p><bdi dir="ltr">POST</bdi> كيعني طلب باش نصايبو حجز<bdi dir="ltr">. Spring</bdi> كيوجد لينا <bdi dir="ltr">jwt</bdi> و<bdi dir="ltr">demande. Long.parseLong</bdi> كتحوّل النص "<bdi dir="ltr">101"</bdi> لعدد <bdi dir="ltr">101</bdi>. كنعيطو على <bdi dir="ltr">service.reserver</bdi> وكنعطيوه الهوية والطلب.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/planning/ReservationController.java">ReservationController.java</a><span>lignes 41–47</span></div><pre><span class="line"><span class="num">41</span>    @PostMapping("/lecons")</span>
+<span class="line"><span class="num">42</span>    ResponseEntity&lt;ReservationService.Confirmation&gt; reserver(@AuthenticationPrincipal Jwt jwt,</span>
+<span class="line"><span class="num">43</span>                                                             @Valid @RequestBody Demande demande) {</span>
+<span class="line"><span class="num">44</span>        var resultat = service.reserver(Long.parseLong(jwt.getSubject()), demande);</span>
+<span class="line"><span class="num">45</span>        return ResponseEntity.status(resultat.nouvelle() ? HttpStatus.CREATED : HttpStatus.OK)</span>
+<span class="line"><span class="num">46</span>                .body(resultat.confirmation());</span>
+<span class="line"><span class="num">47</span>    }</span></pre></div></details><p class="example">الـ <bdi dir="ltr">service</bdi> كيرجع <bdi dir="ltr">Resultat</bdi> فيه <bdi dir="ltr">confirmation</bdi> و<bdi dir="ltr">nouvelle</bdi>. كنرجعو <bdi dir="ltr">201</bdi> إلا تزاد حجز جديد، و<bdi dir="ltr">200</bdi> إلا كان نفس الطلب تعاود<bdi dir="ltr">. body</bdi> كيرجع تفاصيل التأكيد.</p><details><summary>شنو يوقع إلا بعتنا <bdi dir="ltr">dureeMinutes=-1</bdi>؟</summary><p class="answer"><bdi dir="ltr">@Positive</bdi> مع <bdi dir="ltr">@Valid</bdi> كتوقف الطلب بــ <bdi dir="ltr">400</bdi> قبل التنفيذ ديال الحجز.</p></details></section>
+<section id="step25"><small>الحجز خطوة بخطوة</small><h2>نبداو <bdi dir="ltr">transaction</bdi> ونقراو الموعد</h2><p><bdi dir="ltr">@Transactional</bdi> كتجمع عمليات الحجز فـ <bdi dir="ltr">transaction</bdi> وحدة. كنشدّو <bdi dir="ltr">verrou</bdi> قبل القراءة. كنقلبو على الموعد<bdi dir="ltr">. orElseThrow</bdi> كتعطي <bdi dir="ltr">404</bdi> إلا ما كانش. من بعد كنقارنو التفاصيل اللي صيفطها الهاتف باللي مخزّن فالقاعدة.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/planning/ReservationService.java">ReservationService.java</a><span>lignes 51–58</span></div><pre><span class="line"><span class="num">51</span>    @Transactional</span>
+<span class="line"><span class="num">52</span>    Resultat reserver(long eleve, ReservationController.Demande demande) {</span>
+<span class="line"><span class="num">53</span>        planning.verrouiller();</span>
+<span class="line"><span class="num">54</span>        Creneau c = planning.creneau(demande.creneauId()).orElseThrow(() -&gt; ErreurApi.introuvable("creneauId"));</span>
+<span class="line"><span class="num">55</span>        if (c.moniteurId() != demande.moniteurId() || c.vehiculeId() != demande.vehiculeId()</span>
+<span class="line"><span class="num">56</span>                || c.dureeMinutes() != demande.dureeMinutes()) {</span>
+<span class="line"><span class="num">57</span>            throw ErreurApi.refus("CRENEAU_INCOHERENT", "Les détails ne correspondent pas au créneau.", "creneauId");</span>
+<span class="line"><span class="num">58</span>        }</span></pre></div></details><p class="example">إلا الموبايل قال <bdi dir="ltr">30</bdi> دقيقة والموعد <bdi dir="ltr">501</bdi> فيه <bdi dir="ltr">60</bdi>، كيرجع <bdi dir="ltr">422</bdi> مع <bdi dir="ltr">CRENEAU_INCOHERENT</bdi>. بهد الطريقة ما يقدرش يبدل ثمن الحجز بتغيير <bdi dir="ltr">JSON</bdi>.</p><details><summary>إلا كان موعد <bdi dir="ltr">501</bdi> مسجل بــ <bdi dir="ltr">60</bdi>، علاش <bdi dir="ltr">45</bdi> كيدوز <bdi dir="ltr">@Positive</bdi> وكيترفض هنا؟</summary><p class="answer"><bdi dir="ltr">45</bdi> موجب، ولكن مخالف لمدة الموعد. هادي قاعدة <bdi dir="ltr">métier</bdi> كنطبقوها فالـ <bdi dir="ltr">service</bdi>.</p></details></section>
+<section id="step26"><small>الحجز خطوة بخطوة</small><h2>كيفاش كنمنعو جوج حجوزات فآن واحد؟</h2><p><bdi dir="ltr">SELECT ... FOR UPDATE</bdi> كيشد سطر واحد فـ <bdi dir="ltr">p1_verrou</bdi>. فهاد النسخة التجريبية أي عملية حجز أخرى كتستنى حتى يكمل الأول أو يتراجع. من بعد كنقراو الموعد بالـ <bdi dir="ltr">id</bdi> باستعمال <bdi dir="ltr">param(id)</bdi>.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/planning/PlanningH2.java">PlanningH2.java</a><span>lignes 44–55</span></div><pre><span class="line"><span class="num">44</span>    public void verrouiller() {</span>
+<span class="line"><span class="num">45</span>        // La transaction garde cette ligne jusqu'au commit ou au rollback.</span>
+<span class="line"><span class="num">46</span>        jdbc.sql("SELECT id FROM p1_verrou WHERE id = 1 FOR UPDATE").query(Integer.class).single();</span>
+<span class="line"><span class="num">47</span>    }</span>
+<span class="line"><span class="num">48</span></span>
+<span class="line"><span class="num">49</span>    public List&lt;Creneau&gt; creneaux() {</span>
+<span class="line"><span class="num">50</span>        return jdbc.sql(CRENEAUX + " ORDER BY c.debut, c.id").query(CRENEAU).list();</span>
+<span class="line"><span class="num">51</span>    }</span>
+<span class="line"><span class="num">52</span></span>
+<span class="line"><span class="num">53</span>    public Optional&lt;Creneau&gt; creneau(long id) {</span>
+<span class="line"><span class="num">54</span>        return jdbc.sql(CRENEAUX + " WHERE c.id = ?").param(id).query(CRENEAU).optional();</span>
+<span class="line"><span class="num">55</span>    }</span></pre></div></details><p class="example">فـ <bdi dir="ltr">JDBC</bdi> علامة ? كتستقبل القيمة عبر <bdi dir="ltr">param</bdi>. فـ <bdi dir="ltr">JPA</bdi> فـ <bdi dir="ltr">GestStock</bdi> كان اسم <bdi dir="ltr">méthode</bdi> هو اللي كيحدد البحث. هنا كنكتبو <bdi dir="ltr">SQL</bdi> مباشرة.</p><details><summary>واش <bdi dir="ltr">@Transactional</bdi> بوحدها كافية باش تمنع أي تعارض؟</summary><p class="answer">خاص حتى آلية التزامن. هنا <bdi dir="ltr">verrou</bdi> وكاينة إعادة التحقق من الحجوزات من بعد ما كنشدّوه.</p></details></section>
+<section id="step27"><small>الحجز خطوة بخطوة</small><h2>إلا انقطع النت وعاودنا نفس الطلب</h2><p>كنقلبو بالطالب و<bdi dir="ltr">operationId</bdi>. إلا كان الحجز موجود وكيخص نفس الموعد الأول، كنرجعو النتيجة الحالية وكنخرجو من <bdi dir="ltr">méthode</bdi> قبل الخصم. هاد الفكرة سميتها <bdi dir="ltr">idempotence</bdi>.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/planning/ReservationService.java">ReservationService.java</a><span>lignes 60–67</span></div><pre><span class="line"><span class="num">60</span>        var ancienne = planning.parOperation(eleve, demande.operationId());</span>
+<span class="line"><span class="num">61</span>        if (ancienne.isPresent()) {</span>
+<span class="line"><span class="num">62</span>            Lecon l = ancienne.get();</span>
+<span class="line"><span class="num">63</span>            if (l.creneauReserve() != c.id()) {</span>
+<span class="line"><span class="num">64</span>                throw ErreurApi.conflit("OPERATION_REUTILISEE", "Cet identifiant désigne une autre demande.", "operationId");</span>
+<span class="line"><span class="num">65</span>            }</span>
+<span class="line"><span class="num">66</span>            return new Resultat(new Confirmation(l.id(), l.statut(), l.creneau().dureeMinutes(), forfait(eleve).soldeMinutes()), false);</span>
+<span class="line"><span class="num">67</span>        }</span></pre></div></details><p class="example">نفس الطلب مرتين كيبقى عندو نفس <bdi dir="ltr">ID</bdi>. أما إذا استعملنا نفس <bdi dir="ltr">operationId</bdi> لموعد آخر كيرجع <bdi dir="ltr">409</bdi>. حتى إلا تبدل الموعد من بعد، <bdi dir="ltr">creneauReserve</bdi> كيبقى هو الأصل.</p><details><summary>شحال غادي يبقى فالفورفي إلا طلب <bdi dir="ltr">60</bdi> دقيقة من <bdi dir="ltr">120</bdi> وعاود نفس الطلب؟</summary><p class="answer"><bdi dir="ltr">60</bdi> دقيقة. الخصم وقع مرة وحدة.</p></details></section>
+<section id="step28"><small>الحجز خطوة بخطوة</small><h2>نحسبو الرصيد قبل ما نكتبوه</h2><p>كنشوفو واش الموعد بعيد بجوج أيام على الأقل حسب الإعداد، الطوموبيل خدامة، ما كاين تعارض، والفورفي صالح. فحالة <bdi dir="ltr">report</bdi> كنستثنيو نفس الدرس من لائحة المقارنة.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/planning/ReservationService.java">ReservationService.java</a><span>lignes 92–110</span></div><pre><span class="line"><span class="num">92</span>    int calculerSolde(long eleve, Creneau c, Lecon initiale) {</span>
+<span class="line"><span class="num">93</span>        if (c.debut().isBefore(LocalDateTime.now(horloge).plusDays(delaiJours))) {</span>
+<span class="line"><span class="num">94</span>            throw ErreurApi.refus("DELAI_INSUFFISANT", "Réservez au moins " + delaiJours + " jours à l’avance.", "creneauId");</span>
+<span class="line"><span class="num">95</span>        }</span>
+<span class="line"><span class="num">96</span>        if (!c.disponible()) {</span>
+<span class="line"><span class="num">97</span>            throw ErreurApi.conflit("VEHICULE_INDISPONIBLE", "Ce véhicule est indisponible.", "vehiculeId");</span>
+<span class="line"><span class="num">98</span>        }</span>
+<span class="line"><span class="num">99</span>        var autres = planning.lecons().stream()</span>
+<span class="line"><span class="num">100</span>                .filter(l -&gt; initiale == null || l.id() != initiale.id()).toList();</span>
+<span class="line"><span class="num">101</span>        ErreurApi conflit = conflit(c, eleve, autres);</span>
+<span class="line"><span class="num">102</span>        if (conflit != null) throw conflit;</span>
+<span class="line"><span class="num">103</span></span>
+<span class="line"><span class="num">104</span>        Forfait forfait = forfait(eleve);</span>
+<span class="line"><span class="num">105</span>        if (c.debut().toLocalDate().isAfter(forfait.finValidite())) {</span>
+<span class="line"><span class="num">106</span>            throw ErreurApi.refus("FORFAIT_EXPIRE", "Le forfait ne couvre pas la date de la leçon.", null);</span>
+<span class="line"><span class="num">107</span>        }</span>
+<span class="line"><span class="num">108</span>        int credit = initiale == null ? 0 : initiale.creneau().dureeMinutes();</span>
+<span class="line"><span class="num">109</span>        return forfait.soldeMinutes() + credit - c.dureeMinutes();</span>
+<span class="line"><span class="num">110</span>    }</span></pre></div></details><p class="example"><bdi dir="ltr">initiale == null</bdi> كتعني حجز جديد<bdi dir="ltr">. credit</bdi> كيساوي صفر، <bdi dir="ltr">120 + 0 - 60 = 60</bdi>. فـ <bdi dir="ltr">report</bdi> كنرجعو مدة الدرس القديم فالحساب قبل ما نخصمو الجديدة.</p><details><summary>طالب عندو <bdi dir="ltr">60</bdi> وباغي يبدّل درس ديال <bdi dir="ltr">60</bdi> بواحد ديال <bdi dir="ltr">30</bdi>. شحال غادي يبقى؟</summary><p class="answer"><bdi dir="ltr">60 + 60 - 30 = 90</bdi> دقيقة.</p></details></section>
+<section id="step29"><small>الحجز خطوة بخطوة</small><h2>نفهمو التعارض بالوقت</h2><p><bdi dir="ltr">for</bdi> كتدور على الدروس<bdi dir="ltr">. continue</bdi> كتدوز للدرس اللي من بعد إلا كان ملغى أو ما كاينش تداخل. إلا كان تداخل، كنقارنو بالترتيب الطالب والمونيتور والطوموبيل. أول تعارض كيرجع رسالة.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/planning/ReservationService.java">ReservationService.java</a><span>lignes 113–130</span></div><pre><span class="line"><span class="num">113</span>    private ErreurApi conflit(Creneau c, long eleve, List&lt;Lecon&gt; lecons) {</span>
+<span class="line"><span class="num">114</span>        for (Lecon l : lecons) {</span>
+<span class="line"><span class="num">115</span>            Creneau autre = l.creneau();</span>
+<span class="line"><span class="num">116</span>            if (l.statut() == Statut.ANNULEE || !c.debut().isBefore(autre.fin()) || !autre.debut().isBefore(c.fin())) {</span>
+<span class="line"><span class="num">117</span>                continue;</span>
+<span class="line"><span class="num">118</span>            }</span>
+<span class="line"><span class="num">119</span>            if (l.eleveId() == eleve) {</span>
+<span class="line"><span class="num">120</span>                return ErreurApi.conflit("ELEVE_OCCUPE", "Vous avez déjà une leçon sur cette plage.", "creneauId");</span>
+<span class="line"><span class="num">121</span>            }</span>
+<span class="line"><span class="num">122</span>            if (autre.moniteurId() == c.moniteurId()) {</span>
+<span class="line"><span class="num">123</span>                return ErreurApi.conflit("MONITEUR_OCCUPE", "Le moniteur est déjà réservé sur cette plage.", "moniteurId");</span>
+<span class="line"><span class="num">124</span>            }</span>
+<span class="line"><span class="num">125</span>            if (autre.vehiculeId() == c.vehiculeId()) {</span>
+<span class="line"><span class="num">126</span>                return ErreurApi.conflit("VEHICULE_OCCUPE", "Le véhicule est déjà réservé sur cette plage.", "vehiculeId");</span>
+<span class="line"><span class="num">127</span>            }</span>
+<span class="line"><span class="num">128</span>        }</span>
+<span class="line"><span class="num">129</span>        return null;</span>
+<span class="line"><span class="num">130</span>    }</span></pre></div></details><p class="example">باش يتداخلو خاص بداية الأول تكون قبل نهاية الثاني وبداية الثاني قبل نهاية الأول<bdi dir="ltr">. 10</bdi>:<bdi dir="ltr">00</bdi> حتى <bdi dir="ltr">11:00</bdi> كتتقاطع مع <bdi dir="ltr">10:30</bdi> حتى <bdi dir="ltr">11:30</bdi>. نهاية درس مع بداية آخر فنفس اللحظة ممكنة.</p><details><summary>علاش <bdi dir="ltr">501</bdi> و<bdi dir="ltr">502</bdi> كيعطيو <bdi dir="ltr">VEHICULE_OCCUPE</bdi> إلا كان كل واحد ديال طالب مختلف؟</summary><p class="answer">حيت الوقت واحد والطوموبيل <bdi dir="ltr">301</bdi> هي نفسها، رغم أن المونيتور مختلف.</p></details></section>
+<section id="step30"><small>الحجز خطوة بخطوة</small><h2>نأكدو ونخصمو مرة وحدة</h2><p>كنحسبو <bdi dir="ltr">reste</bdi> ونشوفو واش كاين استثناء من السكرتارية مرتبط بنفس العملية. إلا كان الرصيد ناقص وما كاينش استثناء كافي كنرفضو. من بعد كنصايبو الدرس ونكتبو الحركة بــ قيمة سالبة.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/planning/ReservationService.java">ReservationService.java</a><span>lignes 69–80</span></div><pre><span class="line"><span class="num">69</span>        int reste = calculerSolde(eleve, c, null);</span>
+<span class="line"><span class="num">70</span>        var autorisation = planning.derogation(eleve, demande.operationId());</span>
+<span class="line"><span class="num">71</span>        if (autorisation.isPresent() &amp;&amp; autorisation.get().creneauId() != c.id()) {</span>
+<span class="line"><span class="num">72</span>            throw ErreurApi.conflit("DEROGATION_INCOMPATIBLE", "La dérogation concerne un autre créneau.", "operationId");</span>
+<span class="line"><span class="num">73</span>        }</span>
+<span class="line"><span class="num">74</span>        if (reste &lt; 0 &amp;&amp; (autorisation.isEmpty() || autorisation.get().manqueMinutes() &lt; -reste)) {</span>
+<span class="line"><span class="num">75</span>            throw soldeInsuffisant();</span>
+<span class="line"><span class="num">76</span>        }</span>
+<span class="line"><span class="num">77</span>        long id = planning.confirmer(eleve, c.id(), demande.operationId());</span>
+<span class="line"><span class="num">78</span>        planning.mouvement(eleve, id, "DEBIT", -c.dureeMinutes());</span>
+<span class="line"><span class="num">79</span>        return new Resultat(new Confirmation(id, Statut.CONFIRMEE, c.dureeMinutes(), reste), true);</span>
+<span class="line"><span class="num">80</span>    }</span></pre></div></details><p class="example">إلا بقاو <bdi dir="ltr">60</bdi> دقيقة وطلبنا <bdi dir="ltr">90</bdi>، <bdi dir="ltr">reste</bdi> غادي يكون <bdi dir="ltr">-30</bdi>. خاص موافقة من السكرتارية على نفس العملية. من بعد كنوجدو <bdi dir="ltr">Confirmation</bdi> مع <bdi dir="ltr">true</bdi> باش <bdi dir="ltr">Controller</bdi> يرجّع <bdi dir="ltr">201</bdi>.</p><details><summary>علاش خصنا <bdi dir="ltr">-c.dureeMinutes()</bdi> عوض <bdi dir="ltr">c.dureeMinutes()</bdi>؟</summary><p class="answer">حيت <bdi dir="ltr">SQL</bdi> كيزيد العدد على الرصيد. باش ننقصو <bdi dir="ltr">60</bdi> خاص ندوزو <bdi dir="ltr">-60</bdi>.</p></details></section>
+<section id="step31"><small>الحجز خطوة بخطوة</small><h2>فين كتوقع الكتابة فـ<bdi dir="ltr">H2</bdi>؟</h2><p><bdi dir="ltr">GeneratedKeyHolder</bdi> كيرجع <bdi dir="ltr">ID</bdi> اللي ولداتو القاعدة<bdi dir="ltr">. INSERT</bdi> الأول كيسجل الدرس<bdi dir="ltr">. INSERT</bdi> الثاني كيكتب الحركة<bdi dir="ltr">. UPDATE</bdi> كيبدل <bdi dir="ltr">solde</bdi> غير ديال الطالب المعني.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/planning/PlanningH2.java">PlanningH2.java</a><span>lignes 116–134</span></div><pre><span class="line"><span class="num">116</span>    public long confirmer(long eleveId, long creneauId, String operationId) {</span>
+<span class="line"><span class="num">117</span>        var cle = new GeneratedKeyHolder();</span>
+<span class="line"><span class="num">118</span>        jdbc.sql("""</span>
+<span class="line"><span class="num">119</span>                INSERT INTO p1_lecon (eleve_id, creneau_id, creneau_reserve, operation_id, statut)</span>
+<span class="line"><span class="num">120</span>                VALUES (?, ?, ?, ?, 'CONFIRMEE')</span>
+<span class="line"><span class="num">121</span>                """).params(eleveId, creneauId, creneauId, operationId).update(cle, "id");</span>
+<span class="line"><span class="num">122</span>        return cle.getKey().longValue();</span>
+<span class="line"><span class="num">123</span>    }</span>
+<span class="line"><span class="num">124</span></span>
+<span class="line"><span class="num">125</span>    public void mouvement(long eleveId, long leconId, String nature, int minutes) {</span>
+<span class="line"><span class="num">126</span>        jdbc.sql("INSERT INTO p1_mouvement (eleve_id, lecon_id, nature, minutes) VALUES (?, ?, ?, ?)")</span>
+<span class="line"><span class="num">127</span>                .params(eleveId, leconId, nature, minutes).update();</span>
+<span class="line"><span class="num">128</span>        modifierSolde(eleveId, minutes);</span>
+<span class="line"><span class="num">129</span>    }</span>
+<span class="line"><span class="num">130</span></span>
+<span class="line"><span class="num">131</span>    private void modifierSolde(long eleveId, int minutes) {</span>
+<span class="line"><span class="num">132</span>        jdbc.sql("UPDATE p1_forfait SET solde = solde + ? WHERE eleve_id = ?")</span>
+<span class="line"><span class="num">133</span>                .params(minutes, eleveId).update();</span>
+<span class="line"><span class="num">134</span>    }</span></pre></div></details><p class="example">عندنا ثلاثة تغييرات فـ <bdi dir="ltr">transaction</bdi> وحدة. إلا فشلت الكتابة الثانية، <bdi dir="ltr">Spring</bdi> كيرجع العملية كاملة عند هاد الخطأ. هادشي كنسميوه <bdi dir="ltr">rollback</bdi>.</p><details><summary>إلا تكتب الدرس وفشل تسجيل <bdi dir="ltr">DEBIT</bdi>، واش غادي يبقى الدرس؟</summary><p class="answer">لا. كاين اختبار كيتأكد من صفر درس جديد ورصيد <bdi dir="ltr">120</bdi>.</p></details></section>
+<section id="step32"><small>الحجز خطوة بخطوة</small><h2>من <bdi dir="ltr">throw</bdi> حتى رسالة الخطأ</h2><p>بحال <bdi dir="ltr">GlobalExceptionHandler</bdi> فـ <bdi dir="ltr">GestStock</bdi>، <bdi dir="ltr">@RestControllerAdvice</bdi> كيجمع معالجة الأخطاء. كل <bdi dir="ltr">@ExceptionHandler</bdi> كيتعامل مع نوع<bdi dir="ltr">. ErreurApi</bdi> فيها <bdi dir="ltr">statut</bdi> والرسالة واسم الحقل.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/api/ExceptionsApi.java">ExceptionsApi.java</a><span>lignes 25–44</span></div><pre><span class="line"><span class="num">25</span>    @ExceptionHandler(ErreurApi.class)</span>
+<span class="line"><span class="num">26</span>    ResponseEntity&lt;ErreurApi.Corps&gt; traiter(ErreurApi e) {</span>
+<span class="line"><span class="num">27</span>        return ResponseEntity.status(e.statut()).body(e.corps());</span>
+<span class="line"><span class="num">28</span>    }</span>
+<span class="line"><span class="num">29</span></span>
+<span class="line"><span class="num">30</span>    @ExceptionHandler(MethodArgumentNotValidException.class)</span>
+<span class="line"><span class="num">31</span>    ResponseEntity&lt;ErreurApi.Corps&gt; invalide(MethodArgumentNotValidException e) {</span>
+<span class="line"><span class="num">32</span>        var erreur = e.getBindingResult().getFieldError();</span>
+<span class="line"><span class="num">33</span>        return saisie(erreur == null ? null : erreur.getField());</span>
+<span class="line"><span class="num">34</span>    }</span>
+<span class="line"><span class="num">35</span></span>
+<span class="line"><span class="num">36</span>    @ExceptionHandler(MethodArgumentTypeMismatchException.class)</span>
+<span class="line"><span class="num">37</span>    ResponseEntity&lt;ErreurApi.Corps&gt; parametre(MethodArgumentTypeMismatchException e) {</span>
+<span class="line"><span class="num">38</span>        return saisie(e.getName());</span>
+<span class="line"><span class="num">39</span>    }</span>
+<span class="line"><span class="num">40</span></span>
+<span class="line"><span class="num">41</span>    @ExceptionHandler({HttpMessageNotReadableException.class, ServletRequestBindingException.class})</span>
+<span class="line"><span class="num">42</span>    ResponseEntity&lt;ErreurApi.Corps&gt; invalide() {</span>
+<span class="line"><span class="num">43</span>        return saisie(null);</span>
+<span class="line"><span class="num">44</span>    }</span></pre></div></details><p class="example">مثلاً تعارض الطوموبيل كيرجع <bdi dir="ltr">409</bdi> مع <bdi dir="ltr">code=VEHICULE_OCCUPE</bdi>. إلا فشلت <bdi dir="ltr">validation</bdi> كنخرجو اسم الحقل وكنرجعو <bdi dir="ltr">400. 422</bdi> كتعني أن طلب مفهوم ولكن كيخالف قاعدة <bdi dir="ltr">métier</bdi>.</p><details><summary>شنو الفرق بين <bdi dir="ltr">400</bdi> و<bdi dir="ltr">409</bdi> هنا؟</summary><p class="answer"><bdi dir="ltr">400</bdi> لمدخل غير صالح<bdi dir="ltr">. 409</bdi> لتعارض مع الحالة الموجودة بحال حجز نفس الطوموبيل.</p></details></section>
+<section id="step33"><small>الفورفي والـ <bdi dir="ltr">report</bdi></small><h2>كيفاش السكرتارية كتسند فورفي؟</h2><p>كنقلبو على <bdi dir="ltr">compte actif</bdi> عندو الدور <bdi dir="ltr">ELEVE</bdi>. إذا عندو فورفي من قبل كنرفضو الإسناد الثاني. كنجيبو النموذج بــ <bdi dir="ltr">ID</bdi> وكننقلو منه الدقائق وعدد الامتحانات وكنحسبو تاريخ النهاية.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/planning/ForfaitService.java">ForfaitService.java</a><span>lignes 36–51</span></div><pre><span class="line"><span class="num">36</span>    @Transactional</span>
+<span class="line"><span class="num">37</span>    Forfait attribuer(long secretaire, long eleve, long modeleId) {</span>
+<span class="line"><span class="num">38</span>        planning.verrouiller();</span>
+<span class="line"><span class="num">39</span>        comptes.parId(eleve).filter(c -&gt; c.actif() &amp;&amp; c.role() == Compte.Role.ELEVE)</span>
+<span class="line"><span class="num">40</span>                .orElseThrow(() -&gt; ErreurApi.introuvable("eleveId"));</span>
+<span class="line"><span class="num">41</span>        if (planning.forfait(eleve).isPresent()) {</span>
+<span class="line"><span class="num">42</span>            throw ErreurApi.conflit("FORFAIT_EXISTANT", "Un forfait est déjà attribué.", "eleveId");</span>
+<span class="line"><span class="num">43</span>        }</span>
+<span class="line"><span class="num">44</span>        Modele modele = planning.modeles().stream().filter(m -&gt; m.id() == modeleId).findFirst()</span>
+<span class="line"><span class="num">45</span>                .orElseThrow(() -&gt; ErreurApi.introuvable("modeleId"));</span>
+<span class="line"><span class="num">46</span>        var forfait = new Forfait(eleve, modele.minutes(), LocalDate.now(horloge).plusDays(modele.jours()),</span>
+<span class="line"><span class="num">47</span>                modele.minutes(), modele.examensBlancs());</span>
+<span class="line"><span class="num">48</span>        planning.attribuer(forfait);</span>
+<span class="line"><span class="num">49</span>        planning.ajuster(eleve, 0, "ATTRIBUTION", secretaire, modele.nom());</span>
+<span class="line"><span class="num">50</span>        return forfait;</span>
+<span class="line"><span class="num">51</span>    }</span></pre></div></details><p class="example">فـ <bdi dir="ltr">modèle 1</bdi> الطالب كيبدا بــ <bdi dir="ltr">120</bdi> دقيقة وامتحان واحد وصلاحية <bdi dir="ltr">60</bdi> يوم<bdi dir="ltr">. planning.ajuster</bdi> كيسجل <bdi dir="ltr">ATTRIBUTION</bdi> بــ <bdi dir="ltr">0</bdi> حيث <bdi dir="ltr">solde</bdi> تحدد ديجا فـ <bdi dir="ltr">attribuer</bdi>.</p><details><summary>علاش حركة الإسناد فيها <bdi dir="ltr">0</bdi>؟</summary><p class="answer">باش نسجلو شكون دار العملية بلا ما نزيدو <bdi dir="ltr">120</bdi> مرة أخرى.</p></details></section>
+<section id="step34"><small>الفورفي والـ <bdi dir="ltr">report</bdi></small><h2>التمديد والتصحيح</h2><p><bdi dir="ltr">prolonger</bdi> كتأكد أن التاريخ الجديد أبعد من القديم، وكتسجّل السبب<bdi dir="ltr">. ajuster</bdi> كتاخد فرق الدقائق وكتزيدو للرصيد. خاص السكرتارية تدير <bdi dir="ltr">motif</bdi>، وخصم عادي ما يقدرش يهبط تحت صفر.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/planning/ForfaitService.java">ForfaitService.java</a><span>lignes 53–74</span></div><pre><span class="line"><span class="num">53</span>    @Transactional</span>
+<span class="line"><span class="num">54</span>    Forfait prolonger(long secretaire, long eleve, LocalDate fin, String motif) {</span>
+<span class="line"><span class="num">55</span>        planning.verrouiller();</span>
+<span class="line"><span class="num">56</span>        Forfait ancien = reservations.forfait(eleve);</span>
+<span class="line"><span class="num">57</span>        if (!fin.isAfter(ancien.finValidite()) || fin.isBefore(LocalDate.now(horloge))) {</span>
+<span class="line"><span class="num">58</span>            throw ErreurApi.refus("DATE_INVALIDE", "La nouvelle échéance doit prolonger le forfait.", "finValidite");</span>
+<span class="line"><span class="num">59</span>        }</span>
+<span class="line"><span class="num">60</span>        planning.prolonger(eleve, fin);</span>
+<span class="line"><span class="num">61</span>        planning.ajuster(eleve, 0, "PROLONGATION", secretaire, ancien.finValidite() + " → " + fin + " — " + motif);</span>
+<span class="line"><span class="num">62</span>        return reservations.forfait(eleve);</span>
+<span class="line"><span class="num">63</span>    }</span>
+<span class="line"><span class="num">64</span></span>
+<span class="line"><span class="num">65</span>    @Transactional</span>
+<span class="line"><span class="num">66</span>    Forfait ajuster(long secretaire, long eleve, int minutes, String motif) {</span>
+<span class="line"><span class="num">67</span>        planning.verrouiller();</span>
+<span class="line"><span class="num">68</span>        int solde = reservations.forfait(eleve).soldeMinutes();</span>
+<span class="line"><span class="num">69</span>        if (minutes == 0 || (minutes &lt; 0 &amp;&amp; solde + minutes &lt; 0)) {</span>
+<span class="line"><span class="num">70</span>            throw ErreurApi.refus("AJUSTEMENT_INVALIDE", "Vérifiez la variation et le solde.", "minutes");</span>
+<span class="line"><span class="num">71</span>        }</span>
+<span class="line"><span class="num">72</span>        planning.ajuster(eleve, minutes, "AJUSTEMENT", secretaire, motif);</span>
+<span class="line"><span class="num">73</span>        return reservations.forfait(eleve);</span>
+<span class="line"><span class="num">74</span>    }</span></pre></div></details><p class="example">بحال <bdi dir="ltr">ajusterStock</bdi> فـ <bdi dir="ltr">GestStock</bdi> كنحتاجو <bdi dir="ltr">transaction</bdi>. هنا إلا كان <bdi dir="ltr">solde</bdi> هو <bdi dir="ltr">120</bdi> وصيفطنا <bdi dir="ltr">minutes=30</bdi> النتيجة <bdi dir="ltr">150</bdi>. فـ <bdi dir="ltr">GestStock setQuantite</bdi> كانت كتعوّض القيمة القديمة.</p><details><summary>إلا بغيتي تنقص <bdi dir="ltr">15</bdi> دقيقة من رصيد <bdi dir="ltr">120</bdi> شنو صيفط؟</summary><p class="answer"><bdi dir="ltr">minutes</bdi> بقيمة <bdi dir="ltr">-15</bdi> ومعاه <bdi dir="ltr">motif</bdi>. الرصيد غادي يولي <bdi dir="ltr">105</bdi>.</p></details></section>
+<section id="step35"><small>الفورفي والـ <bdi dir="ltr">report</bdi></small><h2>الاستثناء ديال الرصيد الناقص</h2><p>كنحسبو شحال ناقص. إلا كان الرصيد كافي، ما عندنا علاش نديرو <bdi dir="ltr">dérogation</bdi>. كنحتافظو بالقرار مع الطالب والموعد و<bdi dir="ltr">operationId</bdi> والمبلغ والسبب.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/planning/ForfaitService.java">ForfaitService.java</a><span>lignes 76–90</span></div><pre><span class="line"><span class="num">76</span>    @Transactional</span>
+<span class="line"><span class="num">77</span>    Derogation autoriser(long secretaire, long eleve, long creneauId, String operationId, String motif) {</span>
+<span class="line"><span class="num">78</span>        planning.verrouiller();</span>
+<span class="line"><span class="num">79</span>        if (planning.parOperation(eleve, operationId).isPresent() || planning.derogation(eleve, operationId).isPresent()) {</span>
+<span class="line"><span class="num">80</span>            throw ErreurApi.conflit("OPERATION_REUTILISEE", "Cet identifiant est déjà utilisé.", "operationId");</span>
+<span class="line"><span class="num">81</span>        }</span>
+<span class="line"><span class="num">82</span>        Creneau c = planning.creneau(creneauId).orElseThrow(() -&gt; ErreurApi.introuvable("creneauId"));</span>
+<span class="line"><span class="num">83</span>        int manque = -reservations.calculerSolde(eleve, c, null);</span>
+<span class="line"><span class="num">84</span>        if (manque &lt;= 0) {</span>
+<span class="line"><span class="num">85</span>            throw ErreurApi.refus("DEROGATION_INUTILE", "Le solde est suffisant.", "creneauId");</span>
+<span class="line"><span class="num">86</span>        }</span>
+<span class="line"><span class="num">87</span>        var decision = new Derogation(eleve, operationId, creneauId, manque, secretaire, motif);</span>
+<span class="line"><span class="num">88</span>        planning.autoriser(decision);</span>
+<span class="line"><span class="num">89</span>        return decision;</span>
+<span class="line"><span class="num">90</span>    }</span></pre></div></details><p class="example">إذا بقاو <bdi dir="ltr">60</bdi> دقيقة وباغي <bdi dir="ltr">90</bdi>، خاص موافقة بــ <bdi dir="ltr">30</bdi>. من بعد الطالب كيعاود نفس <bdi dir="ltr">POST /lecons</bdi> بنفس <bdi dir="ltr">operationId</bdi>. فـ <bdi dir="ltr">p1</bdi> كنبينو الفرق كرصيد <bdi dir="ltr">-30</bdi>.</p><details><summary>واش قرار السكرتارية بوحدو كيصايب <bdi dir="ltr">leçon</bdi>؟</summary><p class="answer">لا. كيسجل الإذن، ومن بعد كيتعاود طلب الحجز وكتتعاود جميع التحققات.</p></details></section>
+<section id="step36"><small>الفورفي والـ <bdi dir="ltr">report</bdi></small><h2>طلب تغيير الموعد</h2><p>كنشوفو واش الطالب أو المونيتور عندو علاقة بهاد الدرس، واش الدرس مؤكد ومازال جاي، وواش ما كاينش طلب مفتوح. كنراجعو الموعد الجديد وكنسجلو الطلب.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/planning/ModificationService.java">ModificationService.java</a><span>lignes 31–48</span></div><pre><span class="line"><span class="num">31</span>    @Transactional</span>
+<span class="line"><span class="num">32</span>    Modification demander(long auteur, Role role, long leconId, long cibleId, String motif, boolean direct) {</span>
+<span class="line"><span class="num">33</span>        planning.verrouiller();</span>
+<span class="line"><span class="num">34</span>        Lecon lecon = lecon(leconId);</span>
+<span class="line"><span class="num">35</span>        if (!participant(lecon, auteur, role)) throw ErreurApi.interdit();</span>
+<span class="line"><span class="num">36</span>        LocalDateTime maintenant = LocalDateTime.now(horloge);</span>
+<span class="line"><span class="num">37</span>        verifierEtat(lecon, maintenant);</span>
+<span class="line"><span class="num">38</span>        if (planning.modifications().stream().anyMatch(m -&gt; m.leconId() == leconId &amp;&amp; m.ouverte())) {</span>
+<span class="line"><span class="num">39</span>            throw ErreurApi.conflit("DEMANDE_EN_COURS", "Une demande est déjà ouverte pour cette leçon.", "id");</span>
+<span class="line"><span class="num">40</span>        }</span>
+<span class="line"><span class="num">41</span>        verifierCible(lecon, cibleId);</span>
+<span class="line"><span class="num">42</span>        long id = planning.demander(leconId, auteur, lecon.creneau().id(), cibleId, motif.strip());</span>
+<span class="line"><span class="num">43</span>        Modification demande = modification(id);</span>
+<span class="line"><span class="num">44</span>        if (direct &amp;&amp; role == Role.ELEVE &amp;&amp; !lecon.creneau().debut().isBefore(maintenant.plusHours(24))) {</span>
+<span class="line"><span class="num">45</span>            return appliquer(demande, lecon, "Report direct", null);</span>
+<span class="line"><span class="num">46</span>        }</span>
+<span class="line"><span class="num">47</span>        return demande;</span>
+<span class="line"><span class="num">48</span>    }</span></pre></div></details><p class="example"><bdi dir="ltr">POST /lecons</bdi>/<bdi dir="ltr">{id}</bdi><bdi dir="ltr">/modifications</bdi> كتخلي الطلب <bdi dir="ltr">EN_ATTENTE. POST /lecons</bdi>/<bdi dir="ltr">{id}</bdi><bdi dir="ltr">/report</bdi> ديال الطالب كيطبق مباشرة إلا باقي <bdi dir="ltr">24</bdi> ساعة أو أكثر للدرس الأول. أقل من <bdi dir="ltr">24</bdi> ساعة خاص القرار ديال السكرتارية.</p><details><summary>ملي الطلب <bdi dir="ltr">EN_ATTENTE</bdi> واش تبدّل الوقت أو الرصيد؟</summary><p class="answer">باقي الدرس الأصلي والرصيد كما كانو حتى يتقبل الطلب.</p></details></section>
+<section id="step37"><small>الفورفي والـ <bdi dir="ltr">report</bdi></small><h2>ملي كتوافق السكرتارية</h2><p>كنعاودو نتأكدو من الحالة والموعد. كنحسبو فرق الدقائق، كنبدلو الموعد، كنكتبوا الحركة إلا تبدّلات المدة، وكنسجلو القرار والـ <bdi dir="ltr">notifications</bdi>.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/planning/ModificationService.java">ModificationService.java</a><span>lignes 83–98</span></div><pre><span class="line"><span class="num">83</span>    private Modification appliquer(Modification demande, Lecon lecon, String reponse, Long decideur) {</span>
+<span class="line"><span class="num">84</span>        verifierEtat(lecon, LocalDateTime.now(horloge));</span>
+<span class="line"><span class="num">85</span>        Creneau cible = verifierCible(lecon, demande.cibleId());</span>
+<span class="line"><span class="num">86</span>        int variation = lecon.creneau().dureeMinutes() - cible.dureeMinutes();</span>
+<span class="line"><span class="num">87</span>        planning.reporter(lecon.id(), cible.id());</span>
+<span class="line"><span class="num">88</span>        if (variation != 0) {</span>
+<span class="line"><span class="num">89</span>            planning.mouvement(lecon.eleveId(), lecon.id(), "REPORT_" + demande.id(), variation);</span>
+<span class="line"><span class="num">90</span>        }</span>
+<span class="line"><span class="num">91</span>        planning.decider(demande.id(), Decision.ACCEPTEE, cible.id(), reponse, decideur);</span>
+<span class="line"><span class="num">92</span>        String message = "Leçon reportée au créneau " + cible.id() + " — " + reponse;</span>
+<span class="line"><span class="num">93</span>        notifier(lecon, message);</span>
+<span class="line"><span class="num">94</span>        if (cible.moniteurId() != lecon.creneau().moniteurId()) {</span>
+<span class="line"><span class="num">95</span>            planning.notifier(cible.moniteurId(), lecon.id(), message);</span>
+<span class="line"><span class="num">96</span>        }</span>
+<span class="line"><span class="num">97</span>        return modification(demande.id());</span>
+<span class="line"><span class="num">98</span>    }</span></pre></div></details><p class="example">مثال من <bdi dir="ltr">501</bdi> لـ <bdi dir="ltr">505</bdi>، <bdi dir="ltr">60 - 30 = +30</bdi>. الرصيد كيرجع من <bdi dir="ltr">60</bdi> لـ <bdi dir="ltr">90</bdi>. إلا تبدّل المونيتور حتى هو كيتوصل بالإشعار. فـ <bdi dir="ltr">p1</bdi> كنقراوه بــ <bdi dir="ltr">GET /moi/notifications</bdi>.</p><details><summary>واش نقدر نحيد <bdi dir="ltr">verifierCible</bdi> حيث راها دازت وقت الطلب؟</summary><p class="answer">لا، بين الطلب والموافقة يقدر شي واحد آخر يحجز الموعد.</p></details></section>
+<section id="step38"><small>الفورفي والـ <bdi dir="ltr">report</bdi></small><h2>الإلغاء والرجوع ديال الدقائق</h2><p>إلا كان إلغاء عادي كنحسبو واش باقي <bdi dir="ltr">24</bdi> ساعة على الأقل. فهاد الحالة كنرجعو المدة كاملة. أقل من <bdi dir="ltr">24</bdi> ساعة، ما كاينش استرجاع عادي. الطقس أو عطب المدرسة عندهم استثناء بقرار السكرتارية.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/planning/ReservationService.java">ReservationService.java</a><span>lignes 146–158</span></div><pre><span class="line"><span class="num">146</span>        int remboursement = exception == null ? remboursement(maintenant, l.creneau()) : l.creneau().dureeMinutes();</span>
+<span class="line"><span class="num">147</span>        planning.changerStatut(id, Statut.ANNULEE, null, null);</span>
+<span class="line"><span class="num">148</span>        if (remboursement &gt; 0) {</span>
+<span class="line"><span class="num">149</span>            String nature = exception == null ? "REMBOURSEMENT" : "REMBOURSEMENT_" + exception;</span>
+<span class="line"><span class="num">150</span>            planning.mouvement(eleve, id, nature, remboursement);</span>
+<span class="line"><span class="num">151</span>        }</span>
+<span class="line"><span class="num">152</span>        planning.modifications().stream().filter(m -&gt; m.leconId() == id &amp;&amp; m.ouverte())</span>
+<span class="line"><span class="num">153</span>                .forEach(m -&gt; planning.decider(m.id(), Decision.REFUSEE, m.cibleId(), "Leçon annulée", null));</span>
+<span class="line"><span class="num">154</span>        String message = "Leçon annulée" + (exception == null ? "" : " pour " + exception);</span>
+<span class="line"><span class="num">155</span>        planning.notifier(eleve, id, message);</span>
+<span class="line"><span class="num">156</span>        planning.notifier(l.creneau().moniteurId(), id, message);</span>
+<span class="line"><span class="num">157</span>        return new Annulation(id, Statut.ANNULEE, remboursement, forfait(eleve).soldeMinutes());</span>
+<span class="line"><span class="num">158</span>    }</span></pre></div></details><p class="example">كنمرو الحالة لــ <bdi dir="ltr">ANNULEE</bdi>، كنردّو الدقائق إلا خاص، كنسدو طلبات التغيير المفتوحة وكنخبروا الطالب والمونيتور. المدة الحالية هي اللي كترجع.</p><details><summary>حجزنا <bdi dir="ltr">60</bdi>، بدّلناها لــ <bdi dir="ltr">30</bdi>، ومن بعد لغينا بكري. شحال رجعنا فالإلغاء؟</summary><p class="answer"><bdi dir="ltr">30</bdi> فقط. سبق رجّعنا <bdi dir="ltr">30</bdi> فالـ <bdi dir="ltr">report</bdi>. المجموع النهائي <bdi dir="ltr">120</bdi>.</p></details></section>
+<section id="step39"><small>التقييم والاختبارات</small><h2>الحالة ديال الدرس والوقت الحقيقي</h2><p><bdi dir="ltr">enum Statut</bdi> فيه الحالات المسموحة. فـ <bdi dir="ltr">transition</bdi> كنقلبو على الدرس ديال المونيتور<bdi dir="ltr">. CONFIRMEE</bdi> تقدر تولي <bdi dir="ltr">EN_COURS</bdi> أو <bdi dir="ltr">ABSENT</bdi> مع حلول الموعد<bdi dir="ltr">. EN_COURS</bdi> تقدر تولي <bdi dir="ltr">TERMINEE</bdi>.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/planning/PlanningService.java">PlanningService.java</a><span>lignes 65–82</span></div><pre><span class="line"><span class="num">65</span>    @Transactional</span>
+<span class="line"><span class="num">66</span>    VueLecon transition(long moniteur, long id, Statut cible) {</span>
+<span class="line"><span class="num">67</span>        planning.verrouiller();</span>
+<span class="line"><span class="num">68</span>        Lecon l = leconDuMoniteur(moniteur, id);</span>
+<span class="line"><span class="num">69</span>        LocalDateTime maintenant = LocalDateTime.now(horloge);</span>
+<span class="line"><span class="num">70</span>        LocalDateTime debut = l.debutReel();</span>
+<span class="line"><span class="num">71</span>        LocalDateTime fin = null;</span>
+<span class="line"><span class="num">72</span>        if (cible == Statut.TERMINEE &amp;&amp; l.statut() == Statut.EN_COURS) {</span>
+<span class="line"><span class="num">73</span>            fin = maintenant;</span>
+<span class="line"><span class="num">74</span>        } else if ((cible == Statut.EN_COURS || cible == Statut.ABSENT) &amp;&amp; l.statut() == Statut.CONFIRMEE) {</span>
+<span class="line"><span class="num">75</span>            if (maintenant.isBefore(l.creneau().debut())) {</span>
+<span class="line"><span class="num">76</span>                throw ErreurApi.refus("TROP_TOT", "La leçon n’a pas encore commencé.", "id");</span>
+<span class="line"><span class="num">77</span>            }</span>
+<span class="line"><span class="num">78</span>            if (cible == Statut.EN_COURS) debut = maintenant;</span>
+<span class="line"><span class="num">79</span>        } else {</span>
+<span class="line"><span class="num">80</span>            throw ErreurApi.conflit("TRANSITION_INVALIDE", "Cette action est incompatible avec le statut actuel.", "id");</span>
+<span class="line"><span class="num">81</span>        }</span>
+<span class="line"><span class="num">82</span>        planning.changerStatut(id, cible, debut, fin);</span></pre></div></details><p class="example">فـ <bdi dir="ltr">début</bdi> كنحفظو الوقت الحقيقي. فـ <bdi dir="ltr">fin</bdi> كنحفظو نهاية الدرس. ومن بعد <bdi dir="ltr">vue</bdi> كتحسب الفرق بيناتهم. جرب الدرس <bdi dir="ltr">700</bdi> بحساب <bdi dir="ltr">moniteur2</bdi> فـ قاعدة جديدة.</p><details><summary>واش يمكن ندير <bdi dir="ltr">fin</bdi> مباشرة لدرس مؤكد؟</summary><p class="answer">لا. خاصو يكون <bdi dir="ltr">EN_COURS</bdi>. الخطأ هنا <bdi dir="ltr">409 TRANSITION_INVALIDE</bdi>.</p></details></section>
+<section id="step40"><small>التقييم والاختبارات</small><h2>التقييم من <bdi dir="ltr">0</bdi> لـ<bdi dir="ltr">4</bdi></h2><p><bdi dir="ltr">@PathVariable</bdi> كيقرا <bdi dir="ltr">ID</bdi> الدرس من الرابط<bdi dir="ltr">. @RequestBody</bdi> كيقرا <bdi dir="ltr">compétence</bdi> والنقطة والتعليق<bdi dir="ltr">. @NotNull</bdi> كيعني النقطة ضرورية و<bdi dir="ltr">@Min</bdi> و<bdi dir="ltr">@Max</bdi> كيعطيو الحدود.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/main/java/ma/ensmr/edudrive/planning/PlanningController.java">PlanningController.java</a><span>lignes 51–60</span></div><pre><span class="line"><span class="num">51</span>    record Note(@NotBlank @Size(max = 80) String competence, @NotNull @Min(0) @Max(4) Integer niveau,</span>
+<span class="line"><span class="num">52</span>                @Size(max = 1000) String commentaire) {}</span>
+<span class="line"><span class="num">53</span></span>
+<span class="line"><span class="num">54</span>    @PostMapping("/lecons/{id}/evaluations")</span>
+<span class="line"><span class="num">55</span>    @ResponseStatus(HttpStatus.CREATED)</span>
+<span class="line"><span class="num">56</span>    Planning.Evaluation evaluer(@AuthenticationPrincipal Jwt jwt, @PathVariable long id,</span>
+<span class="line"><span class="num">57</span>                                 @RequestBody @Valid Note note) {</span>
+<span class="line"><span class="num">58</span>        return service.evaluer(id(jwt), new Planning.Evaluation(id, note.competence().strip(),</span>
+<span class="line"><span class="num">59</span>                note.niveau(), note.commentaire()));</span>
+<span class="line"><span class="num">60</span>    }</span></pre></div></details><p class="example">مثال <bdi dir="ltr">POST /lecons/700/evaluations</bdi> مع <bdi dir="ltr">{"competence":"Freinage","niveau":4}</bdi>. خص الدرس يكون سالا والمونيتور هو المعيّن. هاد الشروط كيتحقق منهم <bdi dir="ltr">PlanningService.evaluer</bdi>.</p><details><summary>شنو الفرق بين نقطة <bdi dir="ltr">5</bdi> ودرس مازال ما سالاش؟</summary><p class="answer"><bdi dir="ltr">5</bdi> كتترفض بــ <bdi dir="ltr">400</bdi> فوق <bdi dir="ltr">DTO</bdi>. درس ما سالاش كيعطي <bdi dir="ltr">409</bdi> فالـ <bdi dir="ltr">service</bdi>.</p></details></section>
+<section id="step41"><small>التقييم والاختبارات</small><h2>نبرهنو على الحجز المتزامن</h2><p>كنفتحو جوج جلسات<bdi dir="ltr">. CyclicBarrier</bdi> كتخلي جوج خيوط يتسناو بعضياتهم قبل الإرسال. كل واحد كيجرب موعد مختلف مع نفس الطوموبيل. كنقراو الجوابين وباش نكونو متأكدين كنراجعو <bdi dir="ltr">SQL</bdi>.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/test/java/ma/ensmr/edudrive/P1ApiTest.java">P1ApiTest.java</a><span>lignes 234–256</span></div><pre><span class="line"><span class="num">234</span>    void deuxConfirmationsConcurrentesUnSeulDebit() throws Exception {</span>
+<span class="line"><span class="num">235</span>        String a = token("eleve1");</span>
+<span class="line"><span class="num">236</span>        String b = token("eleve2");</span>
+<span class="line"><span class="num">237</span>        var depart = new CyclicBarrier(2);</span>
+<span class="line"><span class="num">238</span>        try (var pool = Executors.newFixedThreadPool(2)) {</span>
+<span class="line"><span class="num">239</span>            var premier = pool.submit(() -&gt; {</span>
+<span class="line"><span class="num">240</span>                depart.await(5, TimeUnit.SECONDS);</span>
+<span class="line"><span class="num">241</span>                return envoyer(HttpMethod.POST, "/lecons", a, premiere());</span>
+<span class="line"><span class="num">242</span>            });</span>
+<span class="line"><span class="num">243</span>            var second = pool.submit(() -&gt; {</span>
+<span class="line"><span class="num">244</span>                depart.await(5, TimeUnit.SECONDS);</span>
+<span class="line"><span class="num">245</span>                return envoyer(HttpMethod.POST, "/lecons", b, demande(502, 202, 301, 60, "demo-b-01"));</span>
+<span class="line"><span class="num">246</span>            });</span>
+<span class="line"><span class="num">247</span>            var resultats = List.of(premier.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS));</span>
+<span class="line"><span class="num">248</span>            assertThat(resultats).extracting(Reponse::statut).containsExactlyInAnyOrder(201, 409);</span>
+<span class="line"><span class="num">249</span>            assertThat(resultats.stream().filter(r -&gt; r.statut() == 409).findFirst().orElseThrow()</span>
+<span class="line"><span class="num">250</span>                    .corps().path("code").asString()).isEqualTo("VEHICULE_OCCUPE");</span>
+<span class="line"><span class="num">251</span>        }</span>
+<span class="line"><span class="num">252</span>        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM p1_lecon WHERE id &lt;&gt; 700", Integer.class)).isEqualTo(1);</span>
+<span class="line"><span class="num">253</span>        assertThat(jdbc.queryForList("SELECT minutes FROM p1_mouvement WHERE lecon_id &lt;&gt; 700", Integer.class)).containsExactly(-60);</span>
+<span class="line"><span class="num">254</span>        assertThat(jdbc.queryForList("SELECT solde FROM p1_forfait WHERE eleve_id IN (101,102)", Integer.class))</span>
+<span class="line"><span class="num">255</span>                .containsExactlyInAnyOrder(60, 120);</span>
+<span class="line"><span class="num">256</span>    }</span></pre></div></details><p class="example">خاصنا <bdi dir="ltr">201</bdi> و<bdi dir="ltr">409</bdi> بأي ترتيب، درس جديد واحد، حركة <bdi dir="ltr">-60</bdi> وحدة، ورصيدين <bdi dir="ltr">60</bdi> و<bdi dir="ltr">120</bdi>. كنستثنيو <bdi dir="ltr">700</bdi> حيث كان موجود قبل التجربة.</p><details><summary>علاش <bdi dir="ltr">containsExactlyInAnyOrder</bdi>؟</summary><p class="answer">حيت ما عارفينش شكون يربح الأول. النتيجة المهمة هي حجز واحد فقط.</p></details></section>
+<section id="step42"><small>التقييم والاختبارات</small><h2>نثبتو <bdi dir="ltr">rollback</bdi> بالتجربة</h2><p>فـ قاعدة الاختبار كنضيفو مؤقتاً شرط كيمنع كتابة الحركة ديال أي درس جديد. الطلب غادي يوصل حتى بعد <bdi dir="ltr">INSERT</bdi> ديال الدرس ويفشل فالخصم. هنا <bdi dir="ltr">500</bdi> مقصودة عندنا فالتجربة.</p><details class="code-step"><summary>شوف الكود وقارنو مع اللي كتبتي</summary><div class="block" dir="ltr"><div class="file"><a href="../../backend/src/test/java/ma/ensmr/edudrive/P1ApiTest.java">P1ApiTest.java</a><span>lignes 258–273</span></div><pre><span class="line"><span class="num">258</span>    @Test</span>
+<span class="line"><span class="num">259</span>    void echecDuDebitAnnuleLaCreationDeLaLecon() {</span>
+<span class="line"><span class="num">260</span>        String eleve = token("eleve1");</span>
+<span class="line"><span class="num">261</span>        // Provoquer une erreur SQL après l'insertion de la leçon, sur la base de test uniquement.</span>
+<span class="line"><span class="num">262</span>        jdbc.execute("ALTER TABLE p1_mouvement ADD CONSTRAINT test_debit CHECK (lecon_id = 700)");</span>
+<span class="line"><span class="num">263</span>        try {</span>
+<span class="line"><span class="num">264</span>            var erreur = post("/lecons", eleve, premiere(), 500);</span>
+<span class="line"><span class="num">265</span>            assertThat(erreur.path("code").asString()).isEqualTo("ERREUR_PERSISTANCE");</span>
+<span class="line"><span class="num">266</span>            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM p1_lecon WHERE eleve_id = 101", Integer.class))</span>
+<span class="line"><span class="num">267</span>                    .isZero();</span>
+<span class="line"><span class="num">268</span>            assertThat(jdbc.queryForObject("SELECT solde FROM p1_forfait WHERE eleve_id = 101", Integer.class))</span>
+<span class="line"><span class="num">269</span>                    .isEqualTo(120);</span>
+<span class="line"><span class="num">270</span>        } finally {</span>
+<span class="line"><span class="num">271</span>            jdbc.execute("ALTER TABLE p1_mouvement DROP CONSTRAINT test_debit");</span>
+<span class="line"><span class="num">272</span>        }</span>
+<span class="line"><span class="num">273</span>    }</span></pre></div></details><p class="example">الاختبار كيتأكد من <bdi dir="ltr">ERREUR_PERSISTANCE</bdi>، من صفر درس للطالب <bdi dir="ltr">101</bdi> ومن <bdi dir="ltr">120</bdi> دقيقة<bdi dir="ltr">. finally</bdi> كتحيد الشرط المؤقت. فـ <bdi dir="ltr">PowerShell</bdi> شوف النتيجة النهائية ديال <bdi dir="ltr">Maven</bdi>.</p><details><summary>واش ظهور <bdi dir="ltr">ERROR</bdi> وسط هاد الاختبار مع <bdi dir="ltr">BUILD SUCCESS</bdi> كيعني أن الاختبار فشل؟</summary><p class="answer">لا، هنا جربنا خطأ مقصود. إلا كانت <bdi dir="ltr">Failures</bdi> و<bdi dir="ltr">Errors</bdi> بجوج صفر فالملخص، الاختبارات دازو.</p></details></section>
+</article>
+</main>
+<script>
+const steps=Array.from(document.querySelectorAll("section"));
+const prev=document.getElementById("prev"),next=document.getElementById("next");
+let active=0;
+function show(){
+ const parsed=Number(location.hash.slice(1));
+ active=Number.isInteger(parsed)&&parsed>0&&parsed<=steps.length?parsed-1:0;
+ steps.forEach((section,i)=>{section.hidden=i!==active});
+ document.getElementById("counter").textContent=(active+1)+" / "+steps.length;
+ document.getElementById("progress").value=active+1;
+ prev.disabled=active===0;next.disabled=active===steps.length-1;
+ document.querySelectorAll("nav a").forEach((a,i)=>{
+   if(i===active){a.setAttribute("aria-current","step");a.closest("details").open=true;}
+   else a.removeAttribute("aria-current");
+ });
+ window.scrollTo(0,0);
+}
+prev.onclick=()=>{if(active>0)location.hash=active};
+next.onclick=()=>{if(active+1<steps.length)location.hash=active+2};
+window.addEventListener('hashchange',show);
+show();
+</script>
+</body>
+</html>
