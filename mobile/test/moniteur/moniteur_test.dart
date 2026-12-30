@@ -4,6 +4,7 @@ import 'package:edudrive/livret/domain/evaluation.dart';
 import 'package:edudrive/moniteur/data/moniteur_faux.dart';
 import 'package:edudrive/services.dart';
 import 'package:flutter_test/flutter_test.dart' hide Evaluation;
+import 'package:material_ui/material_ui.dart';
 
 import '../outils.dart';
 
@@ -31,8 +32,11 @@ void main() {
 
     await appuyer(tester, 'Freinage');
     await appuyer(tester, '4');
+    await tester.enterText(find.byType(TextFormField), 'Bien');
+    expect(tester.testTextInput.isVisible, isTrue);
     await appuyer(tester, 'Enregistrer');
     expect(find.text('Enregistré : Freinage · 4 / 4'), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isFalse);
     expect(serveur.evaluations.single.niveau, 4);
 
     // Une seconde note pour la même compétence est refusée par le serveur.

@@ -43,6 +43,7 @@ class _ConnexionPageState extends State<ConnexionPage> {
   }
 
   Future<void> _connecter() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     if (!_formulaire.currentState!.validate()) return;
     setState(() {
       _enCours = true;

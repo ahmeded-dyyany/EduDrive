@@ -32,6 +32,8 @@ class _EvaluationPageState extends State<EvaluationPage> {
   }
 
   Future<void> _enregistrer() async {
+    // Ferme le clavier, sinon il cache la réponse.
+    FocusManager.instance.primaryFocus?.unfocus();
     final competence = _competence;
     final niveau = _niveau;
     if (competence == null || niveau == null) {
