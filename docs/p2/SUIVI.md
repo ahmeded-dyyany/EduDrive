@@ -80,3 +80,10 @@ Pour le 409, la réservation de 501 par eleve1 a été envoyée au serveur en li
 
 ## Hors de cette livraison
 Inscription, activation, mot de passe oublié, annulation, report, notifications, langues : routes présentes dans le contrat pour la plupart, écrans non faits.
+
+## Essais manuels par P2 sur l'émulateur
+Faits à la main par P2, en plus des essais ci-dessus. Tout fonctionne :
+- réservation : 120 → 60 min ;
+- évaluation par le moniteur ;
+- livret de l'élève 3 ;
+- conflit 409, en mode fausses données.
