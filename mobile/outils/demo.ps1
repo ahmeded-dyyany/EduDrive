@@ -30,6 +30,8 @@ Push-Location $mobile
 flutter build apk --debug --target-platform android-x64 "--dart-define=API_URL=http://10.0.2.2:$port"
 if ($LASTEXITCODE -ne 0) { throw 'La construction a échoué.' }
 adb -e install -r build\app\outputs\flutter-apk\app-debug.apk
+# Repart de réglages vides : une ancienne adresse gardée passerait avant celle-ci.
+adb -e shell pm clear ma.ensmr.edudrive
 adb -e shell am start -n ma.ensmr.edudrive/.MainActivity
 Pop-Location
 Write-Host 'Prêt. Comptes : eleve1@demo.test, eleve2@demo.test, moniteur2@demo.test. Mot de passe : DemoEdu!26'
