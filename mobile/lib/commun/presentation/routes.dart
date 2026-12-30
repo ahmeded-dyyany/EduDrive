@@ -1,5 +1,6 @@
 /// Noms des routes, partagés avec P4.
 abstract final class Routes {
+  static const demarrage = '/demarrage';
   static const connexion = '/connexion';
   static const reglages = '/reglages';
   static const prototype = '/prototype';

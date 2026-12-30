@@ -1,0 +1,56 @@
+import '../../commun/data/client_api.dart';
+import '../../lecons/data/seance_json.dart';
+import '../../lecons/domain/seance.dart';
+import '../domain/eleve.dart';
+
+class EleveApi implements DepotEleve {
+  EleveApi(this.client);
+
+  final ClientApi client;
+
+  @override
+  Future<Forfait> forfait() async {
+    final json = await client.lire('/moi/forfait') as Map<String, dynamic>;
+    return Forfait(
+      soldeMinutes: json['soldeMinutes'] as int,
+      finValidite: DateTime.parse(json['finValidite'] as String),
+      minutesInitiales: json['minutesInitiales'] as int,
+      examensBlancs: json['examensBlancs'] as int,
+    );
+  }
+
+  @override
+  Future<List<Seance>> lecons() async =>
+      listeDepuisJson(await client.lire('/lecons'), seanceDepuisJson);
+
+  @override
+  Future<List<Creneau>> creneaux() async => listeDepuisJson(
+    await client.lire('/creneaux'),
+    (json) => Creneau(
+      id: json['id'] as int,
+      debut: DateTime.parse(json['debut'] as String),
+      dureeMinutes: json['dureeMinutes'] as int,
+      type: json['type'] as String,
+      moniteurId: json['moniteurId'] as int,
+      vehiculeId: json['vehiculeId'] as int,
+      lieu: json['lieu'] as String,
+    ),
+  );
+
+  @override
+  Future<Confirmation> reserver(Creneau creneau, String operationId) async {
+    final json = await client.envoyer('/lecons', {
+      'creneauId': creneau.id,
+      'moniteurId': creneau.moniteurId,
+      'vehiculeId': creneau.vehiculeId,
+      'dureeMinutes': creneau.dureeMinutes,
+      'operationId': operationId,
+    }) as Map<String, dynamic>;
+    return Confirmation(
+      id: json['id'] as int,
+      statut: json['statut'] as String,
+      dureeMinutes: json['dureeMinutes'] as int,
+      soldeMinutes: json['soldeMinutes'] as int,
+    );
+  }
+}

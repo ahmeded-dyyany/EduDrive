@@ -1,11 +1,16 @@
 import 'package:edudrive/app.dart';
+import 'package:edudrive/commun/data/stockage.dart';
 import 'package:edudrive/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 Future<void> lancer(WidgetTester tester, [Services? services]) async {
+  final choisis = services ?? Services.fausses();
   await tester.pumpWidget(
-    EduDriveApp(services: services ?? Services.fausses()),
+    EduDriveApp(
+      stockage: StockageMemoire(),
+      creerServices: (_, _, _) => choisis,
+    ),
   );
   await tester.pumpAndSettle();
 }

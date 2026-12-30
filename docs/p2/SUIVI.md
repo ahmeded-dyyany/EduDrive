@@ -32,3 +32,8 @@
 - **Fait** : livret de l'élève, aussi ouvert depuis la leçon par son moniteur.
 - **Testé** : tests automatiques (livret rempli, vide, accès refusé).
 - **Prochaine étape** : vraie API.
+
+## Étape 6 — Vraie API
+- **Fait** : client HTTP commun, jeton Bearer, stockage sécurisé, un seul renouvellement sur 401 (partagé entre requêtes simultanées), erreurs du contrat, réglages du mode et de l'adresse.
+- **Testé avec le vrai backend p1 (port 8081)**, par `flutter test test_api` : 501 réservé (120 → 60), même `operationId` rejoué sans second débit, 409 sur 502 avec solde inchangé, leçon 700 complète, livret de l'élève 104, erreurs 400, 401, 403, 404, 409, 422, renouvellement et déconnexion.
+- **Testé seulement avec un serveur simulé** : erreur 500 et coupures réseau.
