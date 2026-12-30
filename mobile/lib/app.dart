@@ -244,7 +244,8 @@ class BandeauFaussesDonnees extends StatelessWidget {
             child: MediaQuery.removePadding(
               context: context,
               removeTop: true,
-              child: page,
+              // Sans ce conteneur, un lecteur d'écran n'annonce pas le bandeau.
+              child: Semantics(container: true, child: page),
             ),
           ),
         ],

@@ -5,8 +5,11 @@ import '../outils.dart';
 
 void main() {
   testWidgets('Le mode fausses données est visible', (tester) async {
+    final semantique = tester.ensureSemantics();
     await lancer(tester);
     expect(find.text('MODE FAUSSES DONNÉES'), findsOneWidget);
+    expect(find.bySemanticsLabel('MODE FAUSSES DONNÉES'), findsOneWidget);
+    semantique.dispose();
   });
 
   testWidgets('Champs vides : rien n’est envoyé', (tester) async {
