@@ -12,7 +12,7 @@ if (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyCon
 }
 $env:SERVER_PORT = $port
 Write-Host "1/3 Backend P1 sur le port $port"
-Start-Process cmd.exe -WorkingDirectory $backend -ArgumentList '/k', 'mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=p1'
+Start-Process cmd.exe -WorkingDirectory $backend -ArgumentList '/k', '.\mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=p1'
 
 Write-Host '2/3 Émulateur pixel_flutter'
 if (-not (adb devices | Select-String 'emulator-\d+\s+device')) {
@@ -34,5 +34,10 @@ adb -e install -r build\app\outputs\flutter-apk\app-debug.apk
 adb -e shell pm clear ma.ensmr.edudrive
 adb -e shell am start -n ma.ensmr.edudrive/.MainActivity
 Pop-Location
+$limite = (Get-Date).AddMinutes(2)
+while (-not (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue)) {
+    if ((Get-Date) -gt $limite) { throw 'Le backend ne démarre pas : regardez sa fenêtre.' }
+    Start-Sleep -Seconds 1
+}
 Write-Host 'Prêt. Comptes : eleve1@demo.test, eleve2@demo.test, moniteur2@demo.test. Mot de passe : DemoEdu!26'
 Read-Host 'Entrée pour fermer cette fenêtre'

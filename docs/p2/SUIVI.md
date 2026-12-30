@@ -66,7 +66,7 @@ Pour le 409, la réservation de 501 par eleve1 a été envoyée au serveur en li
 ## Étape 8 — Tests, captures, APK
 - **Fait** : 35 tests automatiques, 4 tests avec le vrai backend (`test_api`), captures dans `captures/`.
 - **APK** : `mobile/build/app/outputs/flutter-apk/app-release.apk` (48,8 Mo), non suivi par Git, signé avec la clé de debug. Adresse par défaut `http://10.0.2.2:8080`, modifiable dans Réglages.
-- **Raccourci « EduDrive » du Bureau** : créé. Le script `mobile/outils/demo.ps1` qu’il lance a été testé de bout en bout, puis connexion d’eleve1 (120 min). Le double-clic lui-même n’a pas été testé.
+- **Raccourci « EduDrive » du Bureau** : créé et testé (backend sur 8081, application, connexion d’eleve1 à 120 min). Au premier essai, le script disait « Prêt » sans backend ; corrigé, il attend maintenant sa réponse. L’émulateur était déjà ouvert : son démarrage par le script n’a pas été testé.
 - **Non testé** : vrai téléphone, réseau Wi-Fi, thème sombre, texte agrandi, erreur 500 du vrai serveur.
 - **Effet hors projet** : la construction a installé seule CMake 3.22.1 dans le SDK Android (demandé par le stockage sécurisé).
 
