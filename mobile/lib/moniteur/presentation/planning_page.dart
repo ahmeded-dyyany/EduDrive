@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../commun/presentation/composants.dart';
 import '../../lecons/domain/seance.dart';
+import '../../livret/domain/depot_livret.dart';
 import '../domain/moniteur.dart';
 import 'seance_page.dart';
 
@@ -9,10 +10,12 @@ class PlanningPage extends StatefulWidget {
   const PlanningPage({
     super.key,
     required this.depot,
+    required this.livret,
     required this.onDeconnexion,
   });
 
   final DepotMoniteur depot;
+  final DepotLivret livret;
   final VoidCallback onDeconnexion;
 
   @override
@@ -26,7 +29,11 @@ class _PlanningPageState extends State<PlanningPage> {
   Future<void> _ouvrir(Seance seance) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => SeancePage(seance: seance, depot: widget.depot),
+        builder: (_) => SeancePage(
+          seance: seance,
+          depot: widget.depot,
+          livret: widget.livret,
+        ),
       ),
     );
     if (mounted) _planning.currentState?.recharger();

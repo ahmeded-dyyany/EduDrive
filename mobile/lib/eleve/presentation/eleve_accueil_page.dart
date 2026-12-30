@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../commun/presentation/composants.dart';
 import '../../lecons/domain/seance.dart';
+import '../../livret/domain/depot_livret.dart';
+import '../../livret/presentation/livret_page.dart';
 import '../domain/eleve.dart';
 import 'creneaux_page.dart';
 
@@ -10,10 +12,14 @@ class EleveAccueilPage extends StatefulWidget {
   const EleveAccueilPage({
     super.key,
     required this.depot,
+    required this.livret,
+    required this.eleveId,
     required this.onDeconnexion,
   });
 
   final DepotEleve depot;
+  final DepotLivret livret;
+  final int eleveId;
   final VoidCallback onDeconnexion;
 
   @override
@@ -41,6 +47,12 @@ class _EleveAccueilPageState extends State<EleveAccueilPage> {
       ),
     );
   }
+
+  void _ouvrirLivret() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => LivretPage(depot: widget.livret, eleveId: widget.eleveId),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -90,6 +102,11 @@ class _EleveAccueilPageState extends State<EleveAccueilPage> {
           BoutonPrincipal(
             texte: 'Réserver une leçon',
             onPressed: _ouvrirCreneaux,
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: _ouvrirLivret,
+            child: const Text('Mon livret'),
           ),
           const SizedBox(height: 24),
           Text('Mes leçons', style: titres.titleLarge),

@@ -3,6 +3,8 @@ import 'connexion/data/connexion_fausse.dart';
 import 'connexion/domain/session.dart';
 import 'eleve/data/eleve_faux.dart';
 import 'eleve/domain/eleve.dart';
+import 'livret/data/livret_faux.dart';
+import 'livret/domain/depot_livret.dart';
 import 'moniteur/data/moniteur_faux.dart';
 import 'moniteur/domain/moniteur.dart';
 
@@ -14,6 +16,7 @@ class Services {
     required this.connexion,
     required this.eleve,
     required this.moniteur,
+    required this.livret,
   });
 
   factory Services.fausses([FauxServeur? serveur]) {
@@ -23,6 +26,7 @@ class Services {
       connexion: ConnexionFausse(faux),
       eleve: EleveFaux(faux),
       moniteur: MoniteurFaux(faux),
+      livret: LivretFaux(faux),
     );
   }
 
@@ -30,4 +34,5 @@ class Services {
   final ServiceConnexion connexion;
   final DepotEleve eleve;
   final DepotMoniteur moniteur;
+  final DepotLivret livret;
 }

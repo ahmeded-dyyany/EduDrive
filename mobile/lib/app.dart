@@ -71,11 +71,14 @@ class _EduDriveAppState extends State<EduDriveApp> {
       case Routes.eleve:
         return EleveAccueilPage(
           depot: _services.eleve,
+          livret: _services.livret,
+          eleveId: _session!.id,
           onDeconnexion: _deconnecter,
         );
       case Routes.moniteur:
         return PlanningPage(
           depot: _services.moniteur,
+          livret: _services.livret,
           onDeconnexion: _deconnecter,
         );
       case Routes.totp when arguments is DefiTotp:

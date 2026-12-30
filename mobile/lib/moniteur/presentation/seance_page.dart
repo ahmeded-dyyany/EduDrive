@@ -3,15 +3,23 @@ import 'package:material_ui/material_ui.dart';
 import '../../commun/domain/echec_api.dart';
 import '../../commun/presentation/composants.dart';
 import '../../lecons/domain/seance.dart';
+import '../../livret/domain/depot_livret.dart';
+import '../../livret/presentation/livret_page.dart';
 import '../domain/moniteur.dart';
 import 'evaluation_page.dart';
 
 /// Une leçon : démarrer, terminer puis évaluer selon le statut du serveur.
 class SeancePage extends StatefulWidget {
-  const SeancePage({super.key, required this.seance, required this.depot});
+  const SeancePage({
+    super.key,
+    required this.seance,
+    required this.depot,
+    required this.livret,
+  });
 
   final Seance seance;
   final DepotMoniteur depot;
+  final DepotLivret livret;
 
   @override
   State<SeancePage> createState() => _SeancePageState();
@@ -108,6 +116,16 @@ class _SeancePageState extends State<SeancePage> {
             const SizedBox(height: 16),
           ],
           ?_bouton(),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) =>
+                    LivretPage(depot: widget.livret, eleveId: _seance.eleveId),
+              ),
+            ),
+            child: const Text('Livret de l’élève'),
+          ),
         ],
       ),
     );

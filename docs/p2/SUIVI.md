@@ -27,3 +27,8 @@
 - **Testé** : tests automatiques, dont niveau 5 refusé et 0 = « Non abordé ».
 - **Route manquante** : aucun référentiel de compétences dans le contrat ; la liste est écrite dans l'application.
 - **Prochaine étape** : livret.
+
+## Étape 5 — Livret
+- **Fait** : livret de l'élève, aussi ouvert depuis la leçon par son moniteur.
+- **Testé** : tests automatiques (livret rempli, vide, accès refusé).
+- **Prochaine étape** : vraie API.
