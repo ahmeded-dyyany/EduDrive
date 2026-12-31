@@ -22,7 +22,7 @@ La base H2 en mémoire recharge [les deux exemples](backend/src/main/resources/d
 à chaque démarrage. Pour essayer les comptes et la réservation, lancer le profil
 `p1` depuis `backend` avec `.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=p1"`.
 Dans ce profil, le planning exige un jeton Bearer. Les données H2 disparaissent à l’arrêt.
-L’intégration de PostgreSQL reste à réaliser avec P3.
+Le profil `postgres` reprend les routes P1 avec persistance, migrations Flyway et démonstration Docker Compose. Voir le [guide P3](docs/p3/Guide-P3.md) et les [tests PostgreSQL](docs/p3/Tests-P3.md).
 
 ## 2. Lancer l’application Android
 

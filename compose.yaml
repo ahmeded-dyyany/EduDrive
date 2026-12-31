@@ -1,0 +1,38 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: edudrive
+      POSTGRES_USER: edudrive
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Définir POSTGRES_PASSWORD}
+      TZ: Africa/Casablanca
+    volumes:
+      - donnees:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U edudrive -d edudrive -h 127.0.0.1"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+  api:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: postgres
+      SERVER_ADDRESS: 0.0.0.0
+      EDUDRIVE_DB_URL: jdbc:postgresql://db:5432/edudrive
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      EDUDRIVE_DEMO_LOCATION: ",classpath:db/demo"
+      EDUDRIVE_DEMO_PASSWORD: ${EDUDRIVE_DEMO_PASSWORD:?Définir EDUDRIVE_DEMO_PASSWORD}
+      EDUDRIVE_TOTP_SECRET: ${EDUDRIVE_TOTP_SECRET:-}
+    ports:
+      - "127.0.0.1:${EDUDRIVE_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/v3/api-docs"]
+      start_period: 40s
+      interval: 10s
+      timeout: 8s
+      retries: 8
+volumes:
+  donnees:

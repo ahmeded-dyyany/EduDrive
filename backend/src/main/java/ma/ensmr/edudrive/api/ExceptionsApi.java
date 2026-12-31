@@ -17,6 +17,11 @@ class ExceptionsApi {
 
     @ExceptionHandler(DataAccessException.class)
     ResponseEntity<ErreurApi.Corps> erreurPersistance(DataAccessException e) {
+        if (e.getMostSpecificCause() instanceof java.sql.SQLException sql
+                && ("23P01".equals(sql.getSQLState()) || "23505".equals(sql.getSQLState()))) {
+            return ResponseEntity.status(409).body(
+                    new ErreurApi.Corps("CONFLIT", "Une autre opération utilise déjà cette ressource.", null));
+        }
         LOG.error("Échec de la persistance", e);
         return ResponseEntity.internalServerError().body(
                 new ErreurApi.Corps("ERREUR_PERSISTANCE", "Impossible de terminer l’opération.", null));

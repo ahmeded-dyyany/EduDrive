@@ -45,7 +45,7 @@ class ForfaitService {
                 .orElseThrow(() -> ErreurApi.introuvable("modeleId"));
         var forfait = new Forfait(eleve, modele.minutes(), LocalDate.now(horloge).plusDays(modele.jours()),
                 modele.minutes(), modele.examensBlancs());
-        planning.attribuer(forfait);
+        planning.attribuer(forfait, modeleId);
         planning.ajuster(eleve, 0, "ATTRIBUTION", secretaire, modele.nom());
         return forfait;
     }
