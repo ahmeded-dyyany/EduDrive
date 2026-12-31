@@ -30,7 +30,10 @@ class AuthController {
 
     @PostMapping("/auth/connexion")
     ResponseEntity<?> connecter(@Valid @RequestBody Connexion demande) {
-        Object resultat = auth.connecter(demande.contact(), demande.motDePasse());
+        return reponse(auth.connecter(demande.contact(), demande.motDePasse()));
+    }
+
+    static ResponseEntity<?> reponse(Object resultat) {
         return ResponseEntity.status(resultat instanceof Authentification.Verification ? HttpStatus.ACCEPTED : HttpStatus.OK)
                 .body(resultat);
     }

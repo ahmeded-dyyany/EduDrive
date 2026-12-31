@@ -16,6 +16,7 @@ import static ma.ensmr.edudrive.auth.Compte.Role.*;
 @Profile("p1")
 class ComptesDemo implements Comptes {
     private final Map<String, Compte> comptes;
+    private final Map<String, Long> identitesGoogle = new ConcurrentHashMap<>();
     private final AtomicLong identifiants = new AtomicLong(1000);
 
     ComptesDemo(PasswordEncoder encoder) {
@@ -30,6 +31,18 @@ class ComptesDemo implements Comptes {
                 "secretaire@demo.test", new Compte(401, "Nora", SECRETAIRE, true, hachage),
                 "admin@demo.test", new Compte(402, "Rania", ADMINISTRATEUR, true, hachage),
                 "suspendu@demo.test", new Compte(103, "Compte suspendu", ELEVE, false, hachage)));
+    }
+
+    public Optional<Compte> parGoogle(String sujet) {
+        return Optional.ofNullable(identitesGoogle.get(sujet)).flatMap(this::parId);
+    }
+
+    public synchronized void lierGoogle(long id, String sujet) {
+        if (Long.valueOf(id).equals(identitesGoogle.get(sujet))) return;
+        if (identitesGoogle.containsKey(sujet) || identitesGoogle.containsValue(id)) {
+            throw ErreurApi.conflit("GOOGLE_DEJA_LIE", "Une liaison Google existe déjà.", null);
+        }
+        identitesGoogle.put(sujet, id);
     }
 
     public Optional<Compte> parContact(String contact) {

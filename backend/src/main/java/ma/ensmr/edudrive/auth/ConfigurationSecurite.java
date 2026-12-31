@@ -59,7 +59,9 @@ class ConfigurationSecurite {
                         .authenticationEntryPoint((req, res, ex) -> erreur(res, json, ErreurApi.authentification()))
                         .accessDeniedHandler((req, res, ex) -> erreur(res, json, ErreurApi.interdit())))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.GET, "/swagger-ui/**", "/v3/api-docs/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/swagger-ui/**", "/v3/api-docs/**", "/recuperation.html").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/auth/google").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/moi/google").authenticated()
                         .requestMatchers(HttpMethod.POST, "/auth/connexion", "/auth/totp", "/auth/renouvellement").permitAll()
                         .requestMatchers(HttpMethod.POST, "/auth/inscription", "/auth/activation",
                                 "/auth/activation/renvoi", "/auth/mot-de-passe/oublie", "/auth/mot-de-passe/reinitialisation").permitAll()

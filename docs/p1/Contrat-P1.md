@@ -1,4 +1,4 @@
-# EduDrive — Contrat d’intégration P1 · 29 décembre 2026
+# EduDrive — Contrat d’intégration P1
 
 Ce document décrit les routes du profil `p1` disponibles pour les essais locaux. Le [guide de démarrage](Guide-P1.md) explique comment lancer le serveur. Le [contrat de l’équipe](../equipe-par-couche/Contrat.md) couvre aussi les fonctions prévues pour la suite.
 
@@ -30,9 +30,20 @@ Pour l’administrateur, la première réponse est HTTP 202 avec `{"defiId":"<id
 - `GET /moi` renvoie `{"id":101,"role":"ELEVE"}`.
 - `POST /auth/deconnexion` renvoie HTTP 204 sans corps et ferme la session. Les jetons de la session sont ensuite refusés.
 
+## C04 · Lier Google et se connecter
+
+P2 récupère un ID token Google pour le client serveur configuré par P1. Sur une session EduDrive ouverte, demander à l'utilisateur de confirmer la liaison et de saisir son mot de passe EduDrive.
+
+| Opération | Entrée | Résultat |
+|---|---|---|
+| POST /moi/google | Bearer EduDrive et JSON avec `idToken` et `motDePasse` | 204, y compris pour la même liaison répétée. 409 si l’un des comptes est déjà associé à un autre. |
+| POST /auth/google | JSON avec `idToken` | Même réponse que /auth/connexion. 200 ou 202 pour le défi TOTP administrateur. |
+
+La signature Google, l’émetteur HTTPS, les dates, l’audience unique et le sujet sont contrôlés. Le lien utilise le sujet Google (`sub`). Le rôle provient du compte EduDrive. Pour un jeton refusé ou une identité non liée, 401. En l’absence de configuration, 503. P3 doit conserver deux contraintes d’unicité sur la liaison, par identité Google et par compte EduDrive. Pour la démo, elle disparaît au redémarrage.
+
 ## P2 · Inscription et récupération du compte
 
-Les routes suivantes sont publiques. Envoyer les codes comme chaînes de six chiffres pour conserver les zéros initiaux. Le profil local affiche le code dans la console du serveur. Le mobile reçoit uniquement la durée de validité.
+Les routes suivantes sont publiques. Envoyer les codes comme chaînes de six chiffres pour conserver les zéros initiaux. Par défaut, le serveur affiche le code dans la console. Avec SMTP activé, les destinataires e-mail le reçoivent par courriel. Le mobile reçoit uniquement la durée de validité.
 
 | ID | Route | Corps JSON d’exemple | Succès |
 |---|---|---|---|
@@ -43,6 +54,10 @@ Les routes suivantes sont publiques. Envoyer les codes comme chaînes de six chi
 | C03 | `POST /auth/mot-de-passe/reinitialisation` | `{"contact":"nadia@demo.test","code":"123456","motDePasse":"Autre!2026"}` | 204 et fermeture des sessions du compte |
 
 Le téléphone marocain `06 00 00 00 01` est normalisé en `+212600000001`. La récupération du mot de passe utilise l’e-mail. Le mot de passe exige huit caractères au minimum, une majuscule, un chiffre et un caractère spécial, avec une limite de 72 octets UTF-8. Contact déjà pris → 409. Un code expiré, consommé ou bloqué après cinq erreurs donne 401. Un renvoi remplace le code précédent.
+
+Pour C03, le message contient aussi un lien à usage unique. La page de récupération lit le fragment, l’efface de la barre d’adresse, puis envoie le jeton de 43 caractères dans le champ `code` à la validation du formulaire. Le code mobile et le lien expirent ensemble après 10 minutes, un nouvel envoi ou la première réussite. Le changement ferme toutes les sessions du compte.
+
+Dans une fenêtre de cinq minutes, le profil local accepte par contact trois demandes de renvoi ou de récupération, cinq essais de connexion et cinq essais de second facteur par compte. Un succès efface le compteur du facteur validé. Le défi TOTP reste limité à trois essais par défi. En cas de HTTP 429, afficher le message et laisser l’utilisateur réessayer ultérieurement.
 
 ## P2 · Réserver et lire le planning
 
@@ -159,4 +174,4 @@ Les interfaces [Comptes](../../backend/src/main/java/ma/ensmr/edudrive/auth/Comp
 
 Les comptes et les sessions de démonstration sont en mémoire. Le profil local utilise une clé JWT éphémère, un secret TOTP préconfiguré et un verrou global H2. Les créneaux proposés sont fixes. Le délai de deux jours est calculé à partir de l’heure locale de l’école et la durée vient du créneau enregistré.
 
-Les codes d’activation et de récupération utilisent la console locale. Les notifications sont consultables par requête HTTP. Restent à intégrer le canal e-mail/SMS, le push, le temps réel, les rôles dynamiques, l’enrôlement TOTP, les examens, les documents et les autres modules de la fiche P1.
+Les notifications sont consultables par requête HTTP. Restent à intégrer les SMS réels, le push, le temps réel, les rôles dynamiques, l’enrôlement TOTP individuel, les examens, les documents et les autres modules de la fiche P1.

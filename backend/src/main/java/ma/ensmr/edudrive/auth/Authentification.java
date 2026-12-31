@@ -22,6 +22,7 @@ import java.util.UUID;
 @Profile("p1")
 class Authentification {
     private final Comptes comptes;
+    private final LimitesAuth limites;
     private final PasswordEncoder encoder;
     private final Jetons jetons;
     private final Clock horloge;
@@ -35,7 +36,8 @@ class Authentification {
     record Verification(String defiId, String etape, int expiresIn) {}
 
     Authentification(Comptes comptes, PasswordEncoder encoder, Jetons jetons, Clock horloge,
-                     @Value("${edudrive.totp-secret}") String secret) {
+                     LimitesAuth limites, @Value("${edudrive.totp-secret}") String secret) {
+        this.limites = limites;
         this.comptes = comptes;
         this.encoder = encoder;
         this.jetons = jetons;
@@ -46,11 +48,31 @@ class Authentification {
     }
 
     Object connecter(String contact, String motDePasse) {
-        Compte compte = comptes.parContact(InscriptionService.contact(contact)).orElse(null);
+        String identifiant = InscriptionService.contact(contact);
+        Compte compte = comptes.parContact(identifiant).orElse(null);
+        verifierMotDePasse(compte, identifiant, motDePasse);
+        return terminer(compte);
+    }
+
+    void confirmer(long id, String motDePasse) {
+        verifierMotDePasse(comptes.parId(id).orElseThrow(ErreurApi::authentification),
+                Long.toString(id), motDePasse);
+    }
+
+    private void verifierMotDePasse(Compte compte, String identifiant, String motDePasse) {
+        limites.compter(LimitesAuth.Action.CONNEXION, identifiant);
+        if (motDePasse.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+            throw ErreurApi.authentification();
+        }
         String hachage = compte == null ? hachageFactice : compte.motDePasseHache();
         if (!encoder.matches(motDePasse, hachage) || compte == null || !compte.actif()) {
             throw ErreurApi.authentification();
         }
+        limites.succes(LimitesAuth.Action.CONNEXION, identifiant);
+    }
+
+    Object terminer(Compte compte) {
+        if (!compte.actif()) throw ErreurApi.authentification();
         if (compte.role() != Compte.Role.ADMINISTRATEUR) {
             return jetons.ouvrir(compte);
         }
@@ -75,6 +97,8 @@ class Authentification {
         if (defi == null || !defi.expiration().isAfter(maintenant)) {
             throw ErreurApi.authentification();
         }
+        String compteId = Long.toString(defi.compte().id());
+        limites.compter(LimitesAuth.Action.SECOND_FACTEUR, compteId);
         long periode = maintenant.getEpochSecond() / totp.getTimeStep().toSeconds();
         try {
             if (periode <= dernierCodeUtilise || !totp.validateOneTimePassword(cle, maintenant, code)) {
@@ -84,6 +108,7 @@ class Authentification {
                 throw ErreurApi.authentification();
             }
             dernierCodeUtilise = periode;
+            limites.succes(LimitesAuth.Action.SECOND_FACTEUR, compteId);
             return jetons.ouvrir(defi.compte());
         } catch (InvalidKeyException e) {
             throw new IllegalStateException("Configuration TOTP invalide", e);

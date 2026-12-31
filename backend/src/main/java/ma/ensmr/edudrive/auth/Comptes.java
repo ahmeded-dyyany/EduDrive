@@ -5,6 +5,8 @@ import java.util.Optional;
 public interface Comptes {
     Optional<Compte> parContact(String contact);
     Optional<Compte> parId(long id);
+    Optional<Compte> parGoogle(String sujet);
+    void lierGoogle(long id, String sujet);
     Compte inscrireEleve(String contact, String nom, String hachage);
     void activer(long id);
     void changerMotDePasse(long id, String hachage);

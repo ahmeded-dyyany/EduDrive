@@ -35,6 +35,7 @@ class P1ApiTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper json;
     @MockitoBean CanalVerification canal;
+    @MockitoBean ma.ensmr.edudrive.auth.IdentiteGoogle google;
     @LocalServerPort int port;
     private RestClient client;
 
@@ -93,6 +94,64 @@ class P1ApiTest {
     }
 
     @Test
+    void googleExigeLiaisonEtRespecteLeRoleLocal() {
+        var demande = Map.of("idToken", "id-fictif");
+        var liaison = Map.of("idToken", "id-fictif", "motDePasse", "DemoEdu!26");
+        when(google.verifier("id-fictif")).thenReturn("sujet-google-1");
+        post("/auth/google", null, demande, 401);
+        post("/moi/google", null, liaison, 401);
+        String eleve = token("eleve1");
+        post("/moi/google", eleve, Map.of("idToken", "id-fictif", "motDePasse", "incorrect"), 401);
+        post("/moi/google", eleve, liaison, 204);
+        post("/moi/google", eleve, liaison, 204);
+        post("/moi/google", token("eleve2"), liaison, 409);
+        var session = post("/auth/google", null, demande, 200);
+        assertThat(session.path("role").asString()).isEqualTo("ELEVE");
+        get("/statistiques", session.path("accessToken").asString(), 403);
+    }
+
+    @Test
+    void tropDeTentativesMemeContactNormalise() {
+        for (int i = 0; i < 5; i++) {
+            post("/auth/connexion", null, connexion("Inconnu"), 401);
+        }
+        assertThat(post("/auth/connexion", null, connexion("inconnu"), 429)
+                .path("code").asString()).isEqualTo("TROP_DE_TENTATIVES");
+        for (int i = 0; i < 3; i++) {
+            post("/auth/mot-de-passe/oublie", null, Map.of("contact", "inconnu@demo.test"), 202);
+        }
+        post("/auth/mot-de-passe/oublie", null, Map.of("contact", "INCONNU@demo.test"), 429);
+        verifyNoInteractions(canal);
+    }
+
+    @Test
+    void lienUniqueRemplaceEtFermeLesSessions() {
+        String contact = "lien+test@demo.test";
+        var adresse = Map.of("contact", contact);
+        post("/auth/inscription", null, Map.of("contact", contact, "nom", "Test", "motDePasse", "DemoEdu!26"), 201);
+        var code = ArgumentCaptor.forClass(String.class);
+        verify(canal).envoyer(eq(contact), eq("ACTIVATION"), code.capture());
+        post("/auth/activation", null, Map.of("contact", contact, "code", code.getValue()), 204);
+        var session = post("/auth/connexion", null, connexion("lien+test"), 200);
+        post("/auth/mot-de-passe/oublie", null, adresse, 202);
+        post("/auth/mot-de-passe/oublie", null, adresse, 202);
+        var liens = ArgumentCaptor.forClass(String.class);
+        verify(canal, times(2)).recuperer(eq(contact), code.capture(), liens.capture());
+        String ancien = liens.getAllValues().getFirst().split("&jeton=")[1];
+        String nouveau = liens.getValue().split("&jeton=")[1];
+        assertThat(liens.getValue()).contains("#contact=lien%2Btest%40demo.test");
+        assertThat(client.get().uri("/recuperation.html").retrieve().body(String.class)).contains("Nouveau mot de passe");
+        String route = "/auth/mot-de-passe/reinitialisation";
+        post(route, null, Map.of("contact", contact, "code", ancien, "motDePasse", "Encore!2026"), 401);
+        var reset = Map.of("contact", contact, "code", nouveau, "motDePasse", "Encore!2026");
+        post(route, null, reset, 204);
+        post(route, null, reset, 401);
+        post(route, null, Map.of("contact", contact, "code", code.getValue(), "motDePasse", "Encore!2026"), 401);
+        get("/moi", session.path("accessToken").asString(), 401);
+        post("/auth/renouvellement", null, Map.of("refreshToken", session.path("refreshToken").asString()), 401);
+    }
+
+    @Test
     void inscriptionActivationPuisReinitialisation() {
         String contact = "nouveau@demo.test";
         var inscription = Map.of("contact", contact, "nom", "Nadia", "motDePasse", "DemoEdu!26");
@@ -117,9 +176,12 @@ class P1ApiTest {
         post(forfait, secretaire, Map.of("modeleId", 1), 409);
         assertThat(get("/moi/forfait", ancien, 200).path("soldeMinutes").asInt()).isEqualTo(120);
         post("/auth/mot-de-passe/oublie", null, Map.of("contact", contact), 202);
-        verify(canal).envoyer(eq(contact), eq("REINITIALISATION"), code.capture());
+        var lien = ArgumentCaptor.forClass(String.class);
+        verify(canal).recuperer(eq(contact), code.capture(), lien.capture());
         var changement = Map.of("contact", contact, "code", code.getValue(), "motDePasse", "Autre!2026");
         post("/auth/mot-de-passe/reinitialisation", null, changement, 204);
+        post("/auth/mot-de-passe/reinitialisation", null, Map.of("contact", contact,
+                "code", lien.getValue().split("&jeton=")[1], "motDePasse", "Encore!2026"), 401);
         post("/auth/mot-de-passe/reinitialisation", null, changement, 401);
         get("/moi", ancien, 401);
         post("/auth/connexion", null, connexion("nouveau"), 401);

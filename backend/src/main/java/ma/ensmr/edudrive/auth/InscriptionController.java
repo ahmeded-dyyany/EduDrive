@@ -22,7 +22,8 @@ class InscriptionController {
                        @NotBlank @Size(max = 72) String motDePasse) {}
     record Contact(@NotBlank @Size(max = 180) String contact) {}
     record Activation(@NotBlank @Size(max = 180) String contact, @NotBlank @Pattern(regexp = "[0-9]{6}") String code) {}
-    record Reinitialisation(@NotBlank @Size(max = 180) String contact, @NotBlank @Pattern(regexp = "[0-9]{6}") String code,
+    record Reinitialisation(@NotBlank @Size(max = 180) String contact,
+                            @NotBlank @Pattern(regexp = "[0-9]{6}|[A-Za-z0-9_-]{43}") String code,
                             @NotBlank @Size(max = 72) String motDePasse) {}
 
     @PostMapping("/inscription")
