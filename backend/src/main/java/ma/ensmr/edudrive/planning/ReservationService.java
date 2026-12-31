@@ -35,22 +35,13 @@ class ReservationService {
 
     @Transactional(readOnly = true)
     List<Creneau> disponibles(long eleve, LocalDate date, Long moniteurId, String type, Integer dureeMinutes) {
-        List<Lecon> lecons = planning.lecons();
-        LocalDateTime minimum = LocalDateTime.now(horloge).plusDays(delaiJours);
-        return planning.creneaux().stream()
-                .filter(Creneau::disponible)
-                .filter(c -> !c.debut().isBefore(minimum))
-                .filter(c -> date == null || date.equals(c.debut().toLocalDate()))
-                .filter(c -> moniteurId == null || moniteurId == c.moniteurId())
-                .filter(c -> type == null || type.equalsIgnoreCase(c.type()))
-                .filter(c -> dureeMinutes == null || dureeMinutes == c.dureeMinutes())
-                .filter(c -> conflit(c, eleve, lecons) == null)
-                .toList();
+        return planning.offres(eleve, LocalDateTime.now(horloge).plusDays(delaiJours),
+                date, moniteurId, type, dureeMinutes);
     }
 
     @Transactional
     Resultat reserver(long eleve, ReservationController.Demande demande) {
-        planning.verrouiller();
+        planning.verrouillerReservation(eleve, demande.creneauId());
         Creneau c = planning.creneau(demande.creneauId()).orElseThrow(() -> ErreurApi.introuvable("creneauId"));
         if (c.moniteurId() != demande.moniteurId() || c.vehiculeId() != demande.vehiculeId()
                 || c.dureeMinutes() != demande.dureeMinutes()) {
@@ -96,7 +87,7 @@ class ReservationService {
         if (!c.disponible()) {
             throw ErreurApi.conflit("VEHICULE_INDISPONIBLE", "Ce véhicule est indisponible.", "vehiculeId");
         }
-        var autres = planning.lecons().stream()
+        var autres = planning.chevauchements(c, eleve).stream()
                 .filter(l -> initiale == null || l.id() != initiale.id()).toList();
         ErreurApi conflit = conflit(c, eleve, autres);
         if (conflit != null) throw conflit;
@@ -110,7 +101,7 @@ class ReservationService {
     }
 
     // Intervalles [début, fin). Une séance peut commencer exactement à la fin de la précédente.
-    private ErreurApi conflit(Creneau c, long eleve, List<Lecon> lecons) {
+    static ErreurApi conflit(Creneau c, long eleve, List<Lecon> lecons) {
         for (Lecon l : lecons) {
             Creneau autre = l.creneau();
             if (l.statut() == Statut.ANNULEE || !c.debut().isBefore(autre.fin()) || !autre.debut().isBefore(c.fin())) {

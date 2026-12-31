@@ -49,17 +49,13 @@ class PlanningService {
 
     @Transactional(readOnly = true)
     List<VueLecon> lister(long id, Compte.Role role, LocalDate date, Long moniteur, Long vehicule) {
-        return planning.lecons().stream()
-                .filter(l -> switch (role) {
-                    case ELEVE -> l.eleveId() == id;
-                    case MONITEUR -> l.creneau().moniteurId() == id;
-                    case SECRETAIRE -> true;
-                    case ADMINISTRATEUR -> false;
-                })
-                .filter(l -> date == null || date.equals(l.creneau().debut().toLocalDate()))
-                .filter(l -> moniteur == null || moniteur == l.creneau().moniteurId())
-                .filter(l -> vehicule == null || vehicule == l.creneau().vehiculeId())
-                .map(this::vue).toList();
+        if (role == Compte.Role.ADMINISTRATEUR) return List.of();
+        if (role == Compte.Role.MONITEUR) {
+            if (moniteur != null && moniteur != id) return List.of();
+            moniteur = id;
+        }
+        return planning.agenda(role == Compte.Role.ELEVE ? id : null, moniteur, vehicule, date)
+                .stream().map(this::vue).toList();
     }
 
     @Transactional
@@ -103,7 +99,7 @@ class PlanningService {
     @Transactional(readOnly = true)
     List<Evaluation> livret(long id, Compte.Role role, long eleve) {
         boolean autorise = role == Compte.Role.ELEVE && id == eleve
-                || role == Compte.Role.MONITEUR && planning.lecons().stream()
+                || role == Compte.Role.MONITEUR && planning.agenda(eleve, id, null, null).stream()
                 .anyMatch(l -> l.eleveId() == eleve && l.creneau().moniteurId() == id && l.statut() != Statut.ANNULEE);
         if (!autorise) throw ErreurApi.interdit();
         return planning.evaluations(eleve);
@@ -114,22 +110,15 @@ class PlanningService {
         if (debut != null && fin != null && debut.isAfter(fin)) {
             throw ErreurApi.refus("PERIODE_INVALIDE", "Vérifiez la période.", "fin");
         }
-        var lecons = planning.lecons().stream()
-                .filter(l -> debut == null || !l.creneau().debut().toLocalDate().isBefore(debut))
-                .filter(l -> fin == null || !l.creneau().debut().toLocalDate().isAfter(fin))
-                .toList();
-        return new Statistiques(lecons.size(), compter(lecons, Statut.CONFIRMEE), compter(lecons, Statut.EN_COURS),
-                compter(lecons, Statut.TERMINEE), compter(lecons, Statut.ANNULEE), compter(lecons, Statut.ABSENT));
-    }
-
-    private long compter(List<Lecon> lecons, Statut statut) {
-        return lecons.stream().filter(l -> l.statut() == statut).count();
+        var n = planning.totaux(debut, fin);
+        return new Statistiques(n.values().stream().mapToLong(Long::longValue).sum(),
+                n.getOrDefault(Statut.CONFIRMEE, 0L), n.getOrDefault(Statut.EN_COURS, 0L),
+                n.getOrDefault(Statut.TERMINEE, 0L), n.getOrDefault(Statut.ANNULEE, 0L),
+                n.getOrDefault(Statut.ABSENT, 0L));
     }
 
     List<Forfait> soldes(boolean epuises, LocalDate echeance) {
-        return planning.forfaits().stream()
-                .filter(f -> !epuises || f.soldeMinutes() <= 0)
-                .filter(f -> echeance == null || !f.finValidite().isAfter(echeance)).toList();
+        return planning.soldes(epuises, echeance);
     }
     List<Vehicule> vehicules() { return planning.vehiculesDisponibles(); }
 }
