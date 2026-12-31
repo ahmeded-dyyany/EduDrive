@@ -56,21 +56,16 @@ class PlanningService {
         if (debut != null && fin != null && debut.isAfter(fin)) {
             throw ErreurApi.refus("PERIODE_INVALIDE", "Vérifiez la période.", "fin");
         }
-        return planning.lecons().stream()
-                .filter(l -> switch (role) {
-                    case ELEVE -> l.eleveId() == id;
-                    case MONITEUR -> l.creneau().moniteurId() == id;
-                    case SECRETAIRE -> true;
-                    case ADMINISTRATEUR -> false;
-                })
-                .filter(l -> date == null || date.equals(l.creneau().debut().toLocalDate()))
+        if (role == Compte.Role.ADMINISTRATEUR) return List.of();
+        if (role == Compte.Role.MONITEUR && moniteur != null && moniteur != id) return List.of();
+        if (role == Compte.Role.ELEVE && eleve != null && eleve != id) return List.of();
+        Long titulaire = role == Compte.Role.ELEVE ? Long.valueOf(id) : eleve;
+        Long instructeur = role == Compte.Role.MONITEUR ? Long.valueOf(id) : moniteur;
+        return planning.agenda(titulaire, instructeur, vehicule, date).stream()
                 .filter(l -> debut == null || !l.creneau().debut().toLocalDate().isBefore(debut))
                 .filter(l -> fin == null || !l.creneau().debut().toLocalDate().isAfter(fin))
                 .filter(l -> statut == null || statut == l.statut())
-                .filter(l -> eleve == null || eleve == l.eleveId())
                 .filter(l -> lieu == null || lieu.equalsIgnoreCase(l.creneau().lieu()))
-                .filter(l -> moniteur == null || moniteur == l.creneau().moniteurId())
-                .filter(l -> vehicule == null || vehicule == l.creneau().vehiculeId())
                 .map(this::vue).toList();
     }
 
@@ -142,7 +137,7 @@ class PlanningService {
     @Transactional
     List<Evaluation> livret(long id, Compte.Role role, long eleve) {
         boolean autorise = role == Compte.Role.ELEVE && id == eleve
-                || role == Compte.Role.MONITEUR && planning.lecons().stream()
+                || role == Compte.Role.MONITEUR && planning.agenda(eleve, id, null, null).stream()
                 .anyMatch(l -> l.eleveId() == eleve && l.creneau().moniteurId() == id && l.statut() != Statut.ANNULEE);
         if (!autorise) throw ErreurApi.interdit();
         planning.tracer(id, "LECTURE_LIVRET", eleve, role.name());
@@ -179,9 +174,7 @@ class PlanningService {
     }
 
     List<Forfait> soldes(boolean epuises, LocalDate echeance) {
-        return planning.forfaits().stream()
-                .filter(f -> !epuises || f.soldeMinutes() <= 0)
-                .filter(f -> echeance == null || !f.finValidite().isAfter(echeance)).toList();
+        return planning.soldes(epuises, echeance);
     }
     List<Vehicule> vehicules(String categorie, String boite, LocalDateTime debut, Integer duree) {
         if ((debut == null) != (duree == null) || duree != null && !List.of(30,60,90).contains(duree)) {
@@ -189,8 +182,8 @@ class PlanningService {
         }
         var lecons = planning.lecons();
         return planning.vehiculesDisponibles().stream()
-                .filter(v -> categorie == null || v.categorie().equalsIgnoreCase(categorie))
-                .filter(v -> boite == null || v.boite().equalsIgnoreCase(boite))
+                .filter(v -> categorie == null || categorie.equalsIgnoreCase(v.categorie()))
+                .filter(v -> boite == null || boite.equalsIgnoreCase(v.boite()))
                 .filter(v -> debut == null || lecons.stream().noneMatch(l -> l.statut() != Statut.ANNULEE
                         && l.creneau().vehiculeId() == v.id() && debut.isBefore(l.creneau().fin())
                         && l.creneau().debut().isBefore(debut.plusMinutes(duree)))).toList();

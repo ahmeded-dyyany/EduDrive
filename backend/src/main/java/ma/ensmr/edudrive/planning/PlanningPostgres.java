@@ -1,0 +1,310 @@
+package ma.ensmr.edudrive.planning;
+
+import ma.ensmr.edudrive.api.ErreurApi;
+import ma.ensmr.edudrive.persistence.Reservations;
+import org.springframework.context.annotation.Profile;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@Repository
+@Profile("postgres")
+class PlanningPostgres extends PlanningJdbc {
+    private final Reservations reservations;
+
+    PlanningPostgres(JdbcClient jdbc, Reservations reservations) {
+        super(jdbc);
+        this.reservations = reservations;
+    }
+
+    @Override
+    protected String table(String nom) {
+        return switch (nom) {
+            case "lecon" -> "reservation";
+            case "vehicule" -> "flotte";
+            case "creneau" -> "offre";
+            case "examen" -> "session_examen";
+            default -> nom;
+        };
+    }
+
+    @Override
+    protected String disponibilite() { return "(v.disponible AND c.valide)"; }
+
+    protected String colonneRevision() { return "version"; }
+
+    // Les opérations multi-créneaux (report, arbitrage...) sont exclusives.
+    public void verrouiller() {
+        jdbc.sql("SELECT pg_advisory_xact_lock(31001)").query().listOfRows();
+    }
+
+    public void verrouillerReservation(long eleve, long creneau) {
+        jdbc.sql("SELECT pg_advisory_xact_lock_shared(31001)").query().listOfRows();
+        jdbc.sql("SELECT eleve_id FROM forfait WHERE eleve_id = ? FOR UPDATE").param(eleve).query(Long.class).list();
+        jdbc.sql("SELECT id FROM creneau WHERE id = ? FOR SHARE").param(creneau).query(Long.class).list();
+        jdbc.sql("SELECT id FROM moniteur WHERE id = (SELECT moniteur_id FROM creneau WHERE id = ?) FOR UPDATE")
+                .param(creneau).query(Long.class).list();
+        jdbc.sql("SELECT id FROM vehicule WHERE id = (SELECT vehicule_id FROM creneau WHERE id = ?) FOR UPDATE")
+                .param(creneau).query(Long.class).list();
+    }
+
+    public List<Lecon> chevauchements(Creneau c, long eleve) {
+        return sql(LECONS + """
+                WHERE l.statut <> 'ANNULEE' AND l.plage && tsrange(?, ?, '[)')
+                  AND (l.eleve_id = ? OR l.moniteur_id = ? OR l.vehicule_id = ?)
+                """).params(c.debut(), c.fin(), eleve, c.moniteurId(), c.vehiculeId()).query(LECON).list();
+    }
+
+    @Override
+    public ErreurApi conflit(Creneau c, long eleve, Long ignorer) {
+        var autres = chevauchements(c, eleve).stream().filter(l -> ignorer == null || l.id() != ignorer).toList();
+        var conflit = ReservationService.conflit(c, eleve, autres, false);
+        if (conflit != null) return conflit;
+        boolean complet = jdbc.sql("""
+                SELECT coalesce(pic_lieu(nom, tsrange(?, ?, '[)'), ?) >= capacite, false)
+                FROM lieu WHERE nom = ?
+                """).param(c.debut()).param(c.fin()).param(ignorer).param(c.lieu()).query(Boolean.class).single();
+        return complet ? ErreurApi.conflit("LIEU_OCCUPE", "La capacité du lieu est atteinte.", "lieu") : null;
+    }
+
+    public List<Creneau> offres(long eleve, LocalDateTime minimum, LocalDate date, Long moniteur,
+                                String type, Integer duree) {
+        return sql(CRENEAUX + """
+                JOIN lieu site ON site.nom = c.lieu
+                WHERE (site.capacite IS NULL OR pic_lieu(c.lieu, tsrange(c.debut,
+                    c.debut + c.duree_minutes * interval '1 minute', '[)'), NULL) < site.capacite)
+                  AND c.valide AND v.disponible AND c.debut >= :minimum
+                  AND c.debut >= :debut AND c.debut < :fin
+                  AND (:moniteur::bigint IS NULL OR c.moniteur_id = :moniteur)
+                  AND (:type::text IS NULL OR lower(c.type_lecon) = lower(:type))
+                  AND (:duree::integer IS NULL OR c.duree_minutes = :duree)
+                  AND NOT EXISTS (
+                      SELECT FROM reservation r WHERE r.statut <> 'ANNULEE'
+                        AND r.plage && tsrange(c.debut, c.debut + c.duree_minutes * interval '1 minute', '[)')
+                        AND (r.eleve_id = :eleve OR r.moniteur_id = c.moniteur_id OR r.vehicule_id = c.vehicule_id))
+                ORDER BY c.debut, c.id
+                """).param("minimum", minimum).param("debut", debut(date)).param("fin", fin(date))
+                .param("moniteur", moniteur).param("type", type).param("duree", duree)
+                .param("eleve", eleve).query(CRENEAU).list();
+    }
+
+    private LocalDateTime debut(LocalDate date) {
+        return (date == null ? LocalDate.of(1, 1, 1) : date).atStartOfDay();
+    }
+
+    private LocalDateTime fin(LocalDate date) {
+        return (date == null ? LocalDate.of(10000, 1, 1) : date.plusDays(1)).atStartOfDay();
+    }
+
+    public List<Lecon> agenda(Long eleve, Long moniteur, Long vehicule, LocalDate date) {
+        return reservations.agenda(eleve, moniteur, vehicule, debut(date), fin(date));
+    }
+
+    public Map<Statut, Long> totaux(LocalDate debut, LocalDate fin) {
+        return reservations.totaux(debut(debut), fin(fin)).stream()
+                .collect(Collectors.toMap(Reservations.Total::statut, Reservations.Total::nombre));
+    }
+
+    public void attribuer(Forfait f, long modeleId) {
+        jdbc.sql("""
+                INSERT INTO forfait (eleve_id, solde, fin_validite, minutes_initiales, examens_blancs, modele_id)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """).params(f.eleveId(), f.soldeMinutes(), f.finValidite(), f.minutesInitiales(),
+                        f.examensBlancs(), modeleId).update();
+    }
+
+    public List<Forfait> soldes(boolean epuises, LocalDate echeance) {
+        return jdbc.sql("""
+                SELECT eleve_id, solde AS solde_minutes, fin_validite, minutes_initiales, examens_blancs
+                FROM forfait WHERE (NOT ? OR solde <= 0) AND fin_validite <= ? ORDER BY eleve_id
+                """).params(epuises, echeance == null ? LocalDate.of(9999, 12, 31) : echeance)
+                .query(Forfait.class).list();
+    }
+
+    public List<Vehicule> vehiculesDisponibles() {
+        return jdbc.sql("""
+                SELECT v.id, v.immatriculation, v.categorie, v.boite, 'DISPONIBLE' AS etat
+                FROM vehicule v JOIN flotte f ON f.id = v.id WHERE f.disponible ORDER BY v.id
+                """).query(Vehicule.class).list();
+    }
+
+    public List<Vehicule> parc() {
+        return jdbc.sql("""
+                SELECT id, immatriculation, categorie, boite,
+                    CASE WHEN etat = 'SERVICE' AND disponible THEN 'DISPONIBLE'
+                         WHEN etat = 'SERVICE' THEN 'HORS_SERVICE' ELSE etat END AS etat
+                FROM vehicule ORDER BY id
+                """).query(Vehicule.class).list();
+    }
+
+    public void etatVehicule(long id, String etat) {
+        boolean disponible = etat.equals("DISPONIBLE");
+        jdbc.sql("UPDATE vehicule SET etat = ?, disponible = ? WHERE id = ?")
+                .params(disponible ? "SERVICE" : etat, disponible, id).update();
+    }
+
+    public long publier(Creneau c) {
+        if (jdbc.sql("SELECT 1 FROM duree_autorisee WHERE type_lecon = ? AND minutes = ?")
+                .params(c.type(), c.dureeMinutes()).query(Integer.class).optional().isEmpty()) {
+            throw ErreurApi.refus("TYPE_INVALIDE", "Vérifiez le type de conduite et la durée.", "type");
+        }
+        if (jdbc.sql("SELECT 1 FROM lieu WHERE nom = ?").param(c.lieu()).query(Integer.class).optional().isEmpty()) {
+            throw ErreurApi.refus("LIEU_INCONNU", "Choisissez un lieu enregistré.", "lieu");
+        }
+        return jdbc.sql("""
+                INSERT INTO creneau (debut,duree_minutes,type_lecon,moniteur_id,vehicule_id,lieu)
+                VALUES (?,?,?,?,?,?) RETURNING id
+                """).params(c.debut(), c.dureeMinutes(), c.type(), c.moniteurId(), c.vehiculeId(), c.lieu())
+                .query(Long.class).single();
+    }
+
+    public List<Plage> plages() {
+        return jdbc.sql("""
+                SELECT id, moniteur_id, debut, fin, nature = 'TRAVAIL' AS disponible, motif,
+                    CASE WHEN statut = 'VALIDEE' THEN 'ACCEPTEE' ELSE statut END AS statut, valideur_id AS decideur_id
+                FROM disponibilite ORDER BY debut,id
+                """).query(Plage.class).list();
+    }
+
+    public long soumettre(Plage p) {
+        return jdbc.sql("""
+                INSERT INTO disponibilite (moniteur_id,debut,fin,nature,motif,statut)
+                VALUES (?,?,?,?,?,'EN_ATTENTE') RETURNING id
+                """).params(p.moniteurId(), p.debut(), p.fin(), p.disponible() ? "TRAVAIL" : "INDISPONIBLE", p.motif())
+                .query(Long.class).single();
+    }
+
+    public void arbitrer(long id, Decision decision, long auteur) {
+        jdbc.sql("UPDATE disponibilite SET statut = ?, valideur_id = ?, decide_le = now() WHERE id = ?")
+                .params(decision == Decision.ACCEPTEE ? "VALIDEE" : decision.name(), auteur, id).update();
+    }
+
+    public void tracer(long auteur, String action, long cible, String detail) {
+        jdbc.sql("INSERT INTO audit (auteur_id,action,cible,motif) VALUES (NULLIF(?,0),?,?,?)")
+                .params(auteur, action, cible, detail).update();
+    }
+
+    public List<Journal> journal(int page, int taille) {
+        return jdbc.sql("""
+                SELECT id, coalesce(auteur_id,0) AS auteur_id, action, cible, motif AS detail,
+                    instant AT TIME ZONE 'Africa/Casablanca' AS date_action
+                FROM audit ORDER BY id DESC LIMIT ? OFFSET ?
+                """).params(taille, (long) page * taille).query(Journal.class).list();
+    }
+
+    public Optional<Operation> operation(long moniteur, String operationId) {
+        return jdbc.sql("""
+                SELECT (resultat->>'leconId')::bigint AS lecon_id, (resultat->>'revision')::bigint AS revision,
+                    resultat->>'contenu' AS contenu
+                FROM synchronisation WHERE utilisateur_id = ? AND operation_id = ? AND resultat->>'contenu' IS NOT NULL
+                """)
+                .params(moniteur,operationId).query(Operation.class).optional();
+    }
+
+    public void memoriser(long moniteur, String operationId, Operation op) {
+        jdbc.sql("""
+                INSERT INTO synchronisation (utilisateur_id,operation_id,resultat)
+                VALUES (?,?,jsonb_build_object('leconId',?::bigint,'revision',?::bigint,'contenu',?::text))
+                """).params(moniteur, operationId, op.leconId(), op.revision(), op.contenu()).update();
+    }
+
+    public void noter(long id, int seance, int moniteur, String commentaire) {
+        int lignes = jdbc.sql("""
+                INSERT INTO avis (lecon_id,note,moniteur,commentaire) VALUES (?,?,?,?)
+                ON CONFLICT (lecon_id) DO NOTHING
+                """).param(id).param(seance).param(moniteur).param(commentaire).update();
+        if (lignes == 0) throw ErreurApi.conflit("AVIS_EXISTANT", "Un avis existe déjà pour cette leçon.", "id");
+    }
+
+    public void produireCode(long id, String code, LocalDateTime expiration) {
+        int lignes = jdbc.sql("""
+                INSERT INTO suivi (lecon_id,code_presence,expiration) VALUES (?,?,?)
+                ON CONFLICT (lecon_id) DO UPDATE SET code_presence = excluded.code_presence, expiration = excluded.expiration
+                WHERE suivi.presence IS NULL
+                """).params(id,code,expiration).update();
+        if (lignes == 0) throw ErreurApi.conflit("PRESENCE_VALIDEE", "Présence déjà confirmée.", "id");
+    }
+
+    public boolean pointer(long id, String code, LocalDateTime maintenant) {
+        return jdbc.sql("""
+                UPDATE suivi SET presence = now(), code_presence = NULL
+                WHERE lecon_id = ? AND code_presence = ? AND expiration > ? AND presence IS NULL
+                """).params(id,code,maintenant).update() == 1;
+    }
+
+    public void consentir(long id, boolean actif) {
+        if (actif) {
+            jdbc.sql("""
+                    INSERT INTO suivi (lecon_id,consentement) VALUES (?,clock_timestamp())
+                    ON CONFLICT (lecon_id) DO UPDATE SET consentement = clock_timestamp(), retrait = NULL
+                    WHERE suivi.consentement IS NULL OR suivi.retrait IS NOT NULL
+                    """).param(id).update();
+        } else {
+            jdbc.sql("UPDATE suivi SET retrait = clock_timestamp() WHERE lecon_id = ? AND consentement IS NOT NULL")
+                    .param(id).update();
+        }
+    }
+
+    public boolean consentement(long id) {
+        return jdbc.sql("SELECT consentement IS NOT NULL AND retrait IS NULL FROM suivi WHERE lecon_id = ?")
+                .param(id).query(Boolean.class).optional().orElse(false);
+    }
+
+    public List<Position> positions(long id) {
+        return jdbc.sql("""
+                SELECT p.instant AT TIME ZONE 'Africa/Casablanca' AS instant, latitude, longitude
+                FROM position_gps p JOIN suivi s USING (lecon_id)
+                WHERE lecon_id = ? AND s.retrait IS NULL AND p.instant >= s.consentement ORDER BY p.instant
+                """).param(id).query(Position.class).list();
+    }
+
+    public void enregistrer(long id, Position p) {
+        jdbc.sql("INSERT INTO position_gps (lecon_id,instant,latitude,longitude) VALUES (?,clock_timestamp(),?,?)")
+                .params(id,p.latitude(),p.longitude()).update();
+    }
+
+    public List<Releve> releves(long id) {
+        return jdbc.sql("""
+                SELECT true AS depart, km_depart AS kilometrage, carburant_depart AS carburant
+                FROM suivi WHERE lecon_id = ? AND km_depart IS NOT NULL
+                UNION ALL
+                SELECT false, km_fin, carburant_fin FROM suivi WHERE lecon_id = ? AND km_fin IS NOT NULL
+                ORDER BY depart DESC
+                """).params(id,id).query(Releve.class).list();
+    }
+
+    public int kilometrage(long vehicule) {
+        return jdbc.sql("SELECT coalesce(kilometrage,0) FROM vehicule WHERE id = ?").param(vehicule).query(Integer.class).single();
+    }
+
+    public void relever(long lecon, long vehicule, Releve r) {
+        String requete = r.depart() ? """
+                INSERT INTO suivi (lecon_id,km_depart,carburant_depart) VALUES (?,?,?)
+                ON CONFLICT (lecon_id) DO UPDATE SET km_depart = excluded.km_depart, carburant_depart = excluded.carburant_depart
+                """ : "UPDATE suivi SET km_fin = ?, carburant_fin = ? WHERE lecon_id = ?";
+        if (r.depart()) jdbc.sql(requete).params(lecon,r.kilometrage(),r.carburant()).update();
+        else jdbc.sql(requete).params(r.kilometrage(),r.carburant(),lecon).update();
+        jdbc.sql("UPDATE vehicule SET kilometrage = ?, carburant = ? WHERE id = ?")
+                .params(r.kilometrage(),r.carburant(),vehicule).update();
+    }
+
+    public void annoter(long lecon, long moniteur, String texte) {
+        jdbc.sql("""
+                INSERT INTO note_privee (lecon_id,moniteur_id,texte) VALUES (?,?,?)
+                ON CONFLICT (lecon_id) DO UPDATE SET texte = excluded.texte, moniteur_id = excluded.moniteur_id
+                """).params(lecon,moniteur,texte).update();
+    }
+
+    public void evaluer(Evaluation e) {
+        if (jdbc.sql("SELECT nom FROM competence WHERE nom = ?").param(e.competence()).query(String.class).optional().isEmpty()) {
+            throw ErreurApi.refus("COMPETENCE_INCONNUE", "Choisissez une compétence du référentiel.", "competence");
+        }
+        super.evaluer(e);
+    }
+}

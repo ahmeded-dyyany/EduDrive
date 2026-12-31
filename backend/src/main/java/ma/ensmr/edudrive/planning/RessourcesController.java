@@ -71,8 +71,7 @@ class RessourcesController {
         if (initiale != null && !compatible(initiale.creneau(), c)) {
             throw ErreurApi.refus("REMPLACEMENT_INCOMPATIBLE", "Conservez les paramètres de la leçon.", "remplacementDe");
         }
-        var autres = planning.lecons().stream().filter(l -> initiale == null || l.id()!=initiale.id()).toList();
-        var conflit = reservations.conflit(c, initiale == null ? -1 : initiale.eleveId(), autres);
+        var conflit = planning.conflit(c, initiale == null ? -1 : initiale.eleveId(), remplacementDe);
         if (conflit != null) throw conflit;
         if (planning.creneaux().stream().anyMatch(p -> p.debut().equals(c.debut()) && p.moniteurId() == c.moniteurId()
                 && p.vehiculeId() == c.vehiculeId() && p.dureeMinutes() == c.dureeMinutes()
@@ -187,7 +186,7 @@ class RessourcesController {
     private boolean compatible(Creneau c, Creneau autre) {
         var avant = vehicule(c.vehiculeId());
         var apres = vehicule(autre.vehiculeId());
-        return memeSeance(c, autre) && avant.categorie().equals(apres.categorie()) && avant.boite().equals(apres.boite());
+        return memeSeance(c, autre) && java.util.Objects.equals(avant.categorie(), apres.categorie()) && java.util.Objects.equals(avant.boite(), apres.boite());
     }
 
     private boolean memeSeance(Creneau c, Creneau autre) {
@@ -198,16 +197,15 @@ class RessourcesController {
     @GetMapping("/lecons/{id}/remplacements")
     List<Creneau> remplacements(@PathVariable long id) {
         var l = aDeplacer(id);
-        var autres = planning.lecons().stream().filter(a -> a.id() != id).toList();
         var plages = planning.plages();
         var parc = planning.parc();
         var avant = vehicule(l.creneau().vehiculeId());
-        var compatibles = parc.stream().filter(v -> avant.categorie().equals(v.categorie())
-                && avant.boite().equals(v.boite())).map(Vehicule::id).collect(java.util.stream.Collectors.toSet());
+        var compatibles = parc.stream().filter(v -> java.util.Objects.equals(avant.categorie(), v.categorie())
+                && java.util.Objects.equals(avant.boite(), v.boite())).map(Vehicule::id).collect(java.util.stream.Collectors.toSet());
         return planning.creneaux().stream().filter(Creneau::disponible)
                 .filter(c -> memeSeance(l.creneau(), c) && compatibles.contains(c.vehiculeId()))
                 .filter(c -> reservations.moniteurDisponible(c, plages))
-                .filter(c -> reservations.conflit(c, l.eleveId(), autres) == null).toList();
+                .filter(c -> planning.conflit(c, l.eleveId(), id) == null).toList();
     }
 
     @PostMapping("/lecons/{id}/reaffectation")

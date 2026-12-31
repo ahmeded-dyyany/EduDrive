@@ -39,21 +39,13 @@ class ReservationService {
 
     @Transactional(readOnly = true)
     List<Creneau> disponibles(long eleve, LocalDate date, Long moniteurId, String type, Integer dureeMinutes) {
-        List<Lecon> lecons = planning.lecons();
         var plages = planning.plages();
         if (dureeMinutes != null && !List.of(30,60,90).contains(dureeMinutes)) {
             throw ErreurApi.refus("DUREE_INVALIDE", "Choisissez 30, 60 ou 90 minutes.", "dureeMinutes");
         }
         LocalDateTime minimum = LocalDateTime.now(horloge).plusDays(delaiJours);
-        return planning.creneaux().stream()
-                .filter(Creneau::disponible)
+        return planning.offres(eleve, minimum, date, moniteurId, type, dureeMinutes).stream()
                 .filter(c -> moniteurDisponible(c, plages))
-                .filter(c -> !c.debut().isBefore(minimum))
-                .filter(c -> date == null || date.equals(c.debut().toLocalDate()))
-                .filter(c -> moniteurId == null || moniteurId == c.moniteurId())
-                .filter(c -> type == null || type.equalsIgnoreCase(c.type()))
-                .filter(c -> dureeMinutes == null || dureeMinutes == c.dureeMinutes())
-                .filter(c -> conflit(c, eleve, lecons) == null)
                 .toList();
     }
 
@@ -81,7 +73,7 @@ class ReservationService {
 
     @Transactional
     Resultat reserver(long eleve, ReservationController.Demande demande) {
-        planning.verrouiller();
+        planning.verrouillerReservation(eleve, demande.creneauId());
         Creneau c = planning.creneau(demande.creneauId()).orElseThrow(() -> ErreurApi.introuvable("creneauId"));
         if (c.moniteurId() != demande.moniteurId() || c.vehiculeId() != demande.vehiculeId()
                 || c.dureeMinutes() != demande.dureeMinutes()) {
@@ -159,9 +151,7 @@ class ReservationService {
         if (!moniteurDisponible(c, planning.plages())) {
             throw ErreurApi.conflit("MONITEUR_INDISPONIBLE", "Le moniteur est indisponible.", "moniteurId");
         }
-        var autres = planning.lecons().stream()
-                .filter(l -> initiale == null || l.id() != initiale.id()).toList();
-        ErreurApi conflit = conflit(c, eleve, autres);
+        ErreurApi conflit = planning.conflit(c, eleve, initiale == null ? null : initiale.id());
         if (conflit != null) throw conflit;
 
         Forfait forfait = forfait(eleve);
@@ -173,7 +163,7 @@ class ReservationService {
     }
 
     // Intervalles [début, fin). Une séance peut commencer exactement à la fin de la précédente.
-    ErreurApi conflit(Creneau c, long eleve, List<Lecon> lecons) {
+    static ErreurApi conflit(Creneau c, long eleve, List<Lecon> lecons, boolean circuitExclusif) {
         for (Lecon l : lecons) {
             Creneau autre = l.creneau();
             if (l.statut() == Statut.ANNULEE || !c.debut().isBefore(autre.fin()) || !autre.debut().isBefore(c.fin())) {
@@ -188,7 +178,7 @@ class ReservationService {
             if (autre.vehiculeId() == c.vehiculeId()) {
                 return ErreurApi.conflit("VEHICULE_OCCUPE", "Le véhicule est déjà réservé sur cette plage.", "vehiculeId");
             }
-            if (c.lieu().equalsIgnoreCase(autre.lieu()) && c.lieu().startsWith("Circuit ")) {
+            if (circuitExclusif && c.lieu().equalsIgnoreCase(autre.lieu()) && c.lieu().startsWith("Circuit ")) {
                 return ErreurApi.conflit("LIEU_OCCUPE", "Ce circuit est déjà réservé.", "lieu");
             }
         }
@@ -272,7 +262,7 @@ class ReservationService {
             var f = forfait(a.eleveId());
             if (f.soldeMinutes() >= c.dureeMinutes() && !f.finValidite().isBefore(c.debut().toLocalDate())
                     && c.disponible() && moniteurDisponible(c, planning.plages())
-                    && conflit(c, a.eleveId(), planning.lecons()) == null) {
+                    && planning.conflit(c, a.eleveId(), null) == null) {
                 String suite = c.debut().isBefore(LocalDateTime.now(horloge).plusDays(delaiJours))
                         ? "Contactez le secrétariat, délai de réservation dépassé." : "Vérifiez la disponibilité avant de réserver.";
                 planning.notifier(a.eleveId(), ancienne.id(), "Créneau " + c.id() + " libéré. " + suite);

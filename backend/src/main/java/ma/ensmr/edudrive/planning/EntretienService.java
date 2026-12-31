@@ -14,11 +14,11 @@ import java.time.ZoneId;
 @Profile("p1")
 class EntretienService {
     private final Planning planning;
-    private final GestionH2 gestion;
+    private final GestionJdbc gestion;
     private final Comptes comptes;
     private final Clock horloge;
 
-    EntretienService(Planning planning, GestionH2 gestion, Comptes comptes,
+    EntretienService(Planning planning, GestionJdbc gestion, Comptes comptes,
                      Clock horloge,@Value("${edudrive.zone}") String zone) {
         this.planning = planning;
         this.gestion = gestion;
@@ -35,7 +35,7 @@ class EntretienService {
 
     void verifier(long id) {
         if (!depasse(id)) return;
-        var voiture = planning.vehiculesDisponibles().stream().filter(v -> v.id()==id).findFirst();
+        var voiture = planning.parc().stream().filter(v -> v.id()==id && v.etat().equals("DISPONIBLE")).findFirst();
         if (voiture.isEmpty()) return;
         planning.etatVehicule(id,"MAINTENANCE");
         planning.tracer(0,"MAINTENANCE",id,"Échéance atteinte");

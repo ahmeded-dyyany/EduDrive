@@ -24,11 +24,11 @@ import static ma.ensmr.edudrive.planning.Planning.*;
 @Transactional
 class GestionController {
     private final Planning planning;
-    private final GestionH2 gestion;
+    private final GestionJdbc gestion;
     private final EntretienService entretien;
     private final ma.ensmr.edudrive.auth.Comptes comptes;
 
-    GestionController(Planning planning, GestionH2 gestion, EntretienService entretien, ma.ensmr.edudrive.auth.Comptes comptes) {
+    GestionController(Planning planning, GestionJdbc gestion, EntretienService entretien, ma.ensmr.edudrive.auth.Comptes comptes) {
         this.planning=planning;
         this.gestion=gestion;
         this.entretien=entretien;
@@ -55,7 +55,7 @@ class GestionController {
     }
 
     @GetMapping("/lecons/{id}/messages")
-    List<GestionH2.Message> fil(@AuthenticationPrincipal Jwt jwt,@PathVariable long id) {
+    List<GestionJdbc.Message> fil(@AuthenticationPrincipal Jwt jwt,@PathVariable long id) {
         verifier(jwt,id);
         planning.tracer(acteur(jwt),"LECTURE_FIL",id,"Discussion de leçon");
         return gestion.fil(id);
@@ -88,7 +88,7 @@ class GestionController {
 
     @PostMapping("/lecons/{id}/signalements")
     @ResponseStatus(HttpStatus.CREATED)
-    GestionH2.Signalement signaler(@AuthenticationPrincipal Jwt jwt,@PathVariable long id,@Valid @RequestBody Declaration d) {
+    GestionJdbc.Signalement signaler(@AuthenticationPrincipal Jwt jwt,@PathVariable long id,@Valid @RequestBody Declaration d) {
         planning.verrouiller();
         var l = verifier(jwt,id);
         Long vehicule = role(jwt)==Compte.Role.MONITEUR ? l.creneau().vehiculeId() : null;
@@ -104,13 +104,13 @@ class GestionController {
     }
 
     @GetMapping("/signalements")
-    List<GestionH2.Signalement> signalements(@AuthenticationPrincipal Jwt jwt) {
+    List<GestionJdbc.Signalement> signalements(@AuthenticationPrincipal Jwt jwt) {
         return gestion.signalements().stream().filter(d -> d.auteur()==acteur(jwt) || role(jwt)==Compte.Role.SECRETAIRE
                 || role(jwt)==Compte.Role.ADMINISTRATEUR && d.vehiculeId()!=null).toList();
     }
 
     @PostMapping("/signalements/{id}/avancer")
-    GestionH2.Signalement avancer(@AuthenticationPrincipal Jwt jwt,@PathVariable long id,@RequestParam String statutInitial) {
+    GestionJdbc.Signalement avancer(@AuthenticationPrincipal Jwt jwt,@PathVariable long id,@RequestParam String statutInitial) {
         planning.verrouiller();
         var d = gestion.signalement(id).orElseThrow(() -> ErreurApi.introuvable("id"));
         if (role(jwt)==Compte.Role.ADMINISTRATEUR && d.vehiculeId()==null) throw ErreurApi.interdit();
@@ -126,14 +126,14 @@ class GestionController {
     }
 
     @GetMapping("/vehicules/{id}/echeances")
-    List<GestionH2.Echeance> echeances(@PathVariable long id) { return gestion.echeances(id); }
+    List<GestionJdbc.Echeance> echeances(@PathVariable long id) { return gestion.echeances(id); }
 
     @PostMapping("/vehicules/{id}/echeances")
-    GestionH2.Echeance programmer(@AuthenticationPrincipal Jwt jwt,@PathVariable long id,@Valid @RequestBody Entretien d) {
+    GestionJdbc.Echeance programmer(@AuthenticationPrincipal Jwt jwt,@PathVariable long id,@Valid @RequestBody Entretien d) {
         planning.verrouiller();
         if (planning.parc().stream().noneMatch(v -> v.id()==id)) throw ErreurApi.introuvable("id");
         if (d.dateLimite()==null && d.kmLimite()==null) throw ErreurApi.refus("ECHEANCE_ABSENTE","Indiquez une date ou un kilométrage.",null);
-        var e = new GestionH2.Echeance(id,d.nature().name(),d.dateLimite(),d.kmLimite());
+        var e = new GestionJdbc.Echeance(id,d.nature().name(),d.dateLimite(),d.kmLimite());
         gestion.enregistrer(e);
         planning.tracer(acteur(jwt),"ENTRETIEN",id,e.toString());
         entretien.verifier(id);

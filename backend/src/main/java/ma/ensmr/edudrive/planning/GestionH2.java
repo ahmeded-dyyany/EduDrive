@@ -5,22 +5,15 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Repository;
 
-import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
 @Repository
-@Profile("p1")
-class GestionH2 {
-    record Signalement(long id, long auteur, long leconId, Long vehiculeId, String nature,
-                       String gravite, String description, String statut) {}
-    record Message(long id, long leconId, long auteur, String texte, LocalDateTime envoi) {}
-    record Echeance(long vehiculeId, String nature, LocalDate dateLimite, Integer kmLimite) {}
-
-    private final JdbcClient jdbc;
-
-    GestionH2(JdbcClient jdbc) { this.jdbc=jdbc; }
+@Profile("p1 & !postgres")
+class GestionH2 extends GestionJdbc {
+    GestionH2(JdbcClient jdbc) {
+        super(jdbc);
+    }
 
     long declarer(long auteur,long lecon,Long vehicule,String nature,String gravite,String description) {
         var cle = new GeneratedKeyHolder();

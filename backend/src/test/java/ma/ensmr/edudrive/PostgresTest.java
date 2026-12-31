@@ -1,0 +1,605 @@
+package ma.ensmr.edudrive;
+
+import ma.ensmr.edudrive.planning.Planning;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.web.client.RestClient;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import java.sql.SQLException;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.*;
+
+@Testcontainers(disabledWithoutDocker = true)
+@ActiveProfiles("postgres")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {"edudrive.valideur-plages=SECRETAIRE", "edudrive.demarrage-rappels=3600000"})
+class PostgresTest {
+    @Container
+    static final PostgreSQLContainer base = new PostgreSQLContainer("postgres:16-alpine");
+    static final String motDePasse = UUID.randomUUID().toString();
+
+    @DynamicPropertySource
+    static void config(DynamicPropertyRegistry props) {
+        props.add("spring.datasource.url", base::getJdbcUrl);
+        props.add("spring.datasource.username", base::getUsername);
+        props.add("spring.datasource.password", base::getPassword);
+        props.add("EDUDRIVE_DEMO_LOCATION", () -> ",classpath:db/demo");
+        props.add("EDUDRIVE_DEMO_PASSWORD", () -> motDePasse);
+    }
+
+    @LocalServerPort int port;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired Planning planning;
+    @Autowired org.springframework.transaction.support.TransactionTemplate transaction;
+    @Autowired ObjectMapper json;
+    RestClient client;
+    String jeton;
+
+    record Reponse(int statut, JsonNode corps) {}
+
+    @BeforeEach
+    void initialiser() throws SQLException {
+        // Toutes les réinitialisations doivent rester dans le conteneur éphémère.
+        try (var connexion = jdbc.getDataSource().getConnection()) {
+            assertThat(connexion.getMetaData().getURL()).isEqualTo(base.getJdbcUrl());
+        }
+        assertThat(jdbc.queryForObject("select current_database()", String.class)).isEqualTo(base.getDatabaseName());
+        transaction.executeWithoutResult(status -> {
+            jdbc.update("delete from position_gps");
+            jdbc.update("delete from message where lecon_id is not null");
+            jdbc.update("delete from signalement");
+            jdbc.update("delete from avis");
+            jdbc.update("delete from evaluation where lecon_id <> 700");
+            jdbc.update("delete from disponibilite");
+            jdbc.update("delete from alerte");
+            jdbc.update("delete from attente");
+            jdbc.update("delete from synchronisation where utilisateur_id=201");
+            jdbc.update("update vehicule set kilometrage=0, carburant=100 where id=301");
+            jdbc.update("delete from suivi");
+            jdbc.update("delete from notification");
+            jdbc.update("delete from modification");
+            jdbc.update("delete from mouvement where eleve_id in (101,102)");
+            jdbc.update("delete from reservation where eleve_id in (101,102)");
+            jdbc.update("delete from derogation where eleve_id in (101,102)");
+            jdbc.update("delete from creneau where id=511 or id>=1001");
+            jdbc.update("update forfait set solde = 120 where eleve_id in (101,102)");
+        });
+        client = RestClient.create("http://127.0.0.1:" + port);
+        jeton = client.post().uri("/auth/connexion")
+                .body(Map.of("contact", "eleve1@demo.test", "motDePasse", motDePasse))
+                .retrieve().body(JsonNode.class).path("accessToken").asString();
+    }
+
+    Reponse reserver(String operation) {
+        return reserver(jeton, operation, 501, 201);
+    }
+
+    Reponse reserver(String token, String operation, int creneau, int moniteur) {
+        return client.post().uri("/lecons").headers(h -> h.setBearerAuth(token))
+                .body(Map.of("creneauId", creneau, "moniteurId", moniteur, "vehiculeId", 301,
+                        "dureeMinutes", 60, "operationId", operation))
+                .exchange((req, res) -> new Reponse(res.getStatusCode().value(), json.readTree(res.getBody())));
+    }
+
+    List<Reponse> simultanees(String a, String b) throws Exception {
+        return simultanees(() -> reserver(a), () -> reserver(b));
+    }
+
+    List<Reponse> simultanees(java.util.concurrent.Callable<Reponse> a,
+                              java.util.concurrent.Callable<Reponse> b) throws Exception {
+        var depart = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var appels = List.of(a, b).stream().map(op -> pool.submit(() -> {
+                depart.await(5, TimeUnit.SECONDS);
+                return op.call();
+            })).toList();
+            return List.of(appels.get(0).get(15, TimeUnit.SECONDS), appels.get(1).get(15, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
+    void deuxForfaitsMemeVehicule() throws Exception {
+        var autre = client.post().uri("/auth/connexion")
+                .body(Map.of("contact", "eleve2@demo.test", "motDePasse", motDePasse))
+                .retrieve().body(JsonNode.class).path("accessToken").asString();
+        var reponses = simultanees(() -> reserver("eleve-A"), () -> reserver(autre, "eleve-B", 502, 202));
+        assertThat(reponses).extracting(Reponse::statut).containsExactlyInAnyOrder(201, 409);
+        var refus = reponses.stream().filter(r -> r.statut() == 409).findFirst().orElseThrow();
+        assertThat(refus.corps().path("code").asString()).isEqualTo("VEHICULE_OCCUPE");
+        assertThat(jdbc.queryForList("select solde from forfait where eleve_id in (101,102)", Integer.class))
+                .containsExactlyInAnyOrder(60, 120);
+        assertThat(jdbc.queryForList("select minutes from mouvement where eleve_id in (101,102)", Integer.class))
+                .containsExactly(-60);
+    }
+
+    void verifierDebit() {
+        assertThat(jdbc.queryForList("select creneau_id from reservation where eleve_id=101", Long.class))
+                .containsExactly(501L);
+        assertThat(jdbc.queryForList("select minutes from mouvement where eleve_id=101 and nature='DEBIT'", Integer.class))
+                .containsExactly(-60);
+        assertThat(planning.forfait(101).orElseThrow().soldeMinutes()).isEqualTo(60);
+    }
+
+    @Test
+    void deuxIntentionsUnDebit() throws Exception {
+        assertThat(planning.forfait(101).orElseThrow().soldeMinutes()).isEqualTo(120);
+        assertThat(simultanees("operation-A", "operation-B")).extracting(Reponse::statut)
+                .containsExactlyInAnyOrder(201, 409);
+        verifierDebit();
+    }
+
+    @Test
+    void repetitionSimultaneeEtRejeu() throws Exception {
+        var resultats = simultanees("operation-C", "operation-C");
+        assertThat(resultats).extracting(Reponse::statut).containsExactlyInAnyOrder(201, 200);
+        assertThat(resultats.getFirst().corps()).isEqualTo(resultats.getLast().corps());
+        assertThat(reserver("operation-C")).isEqualTo(new Reponse(200, resultats.getFirst().corps()));
+        verifierDebit();
+    }
+
+    @Test
+    void planningEtReport() {
+        assertThat(reserver("operation-D").statut()).isEqualTo(201);
+        var lecon = planning.agenda(101L, 201L, 301L, null).getFirst();
+        var jour = lecon.creneau().debut().toLocalDate();
+        assertThat(planning.totaux(jour, jour)).containsEntry(Planning.Statut.CONFIRMEE, 1L);
+        var offres = planning.offres(101, jour.atStartOfDay(), jour, null, null, null);
+        assertThat(offres).extracting(Planning.Creneau::id).contains(505L).doesNotContain(501L, 509L);
+        client.post().uri("/lecons/{id}/report", lecon.id()).headers(h -> h.setBearerAuth(jeton))
+                .body(Map.of("creneauId", 505, "motif", "Plus court")).retrieve().toBodilessEntity();
+        var rejeu = reserver("operation-D");
+        assertThat(rejeu.statut()).isEqualTo(200);
+        assertThat(rejeu.corps().path("soldeMinutes").asInt()).isEqualTo(90);
+        assertThat(planning.notifications(101)).hasSize(1);
+    }
+
+    @Test
+    void contraintesDirectes() {
+        assertThat(reserver("operation-E").statut()).isEqualTo(201);
+        for (int c : List.of(504, 503, 509)) {
+            int eleve = c == 504 ? 101 : 102;
+            erreurSql("23P01", """
+                    insert into reservation(eleve_id,creneau_id,creneau_reserve,operation_id,statut)
+                    values (?,?,?,'autre','CONFIRMEE')
+                    """, eleve, c, c);
+        }
+        erreurSql("23505", """
+                insert into mouvement(eleve_id,lecon_id,nature,minutes)
+                select eleve_id,id,'DEBIT',-60 from reservation where eleve_id=101
+                """);
+        verifierDebit();
+    }
+
+    void erreurSql(String etat, String sql, Object... args) {
+        var e = catchThrowableOfType(DataAccessException.class, () -> jdbc.update(sql, args));
+        assertThat(e).isNotNull();
+        assertThat(((SQLException) e.getMostSpecificCause()).getSQLState()).isEqualTo(etat);
+    }
+
+    @Autowired ma.ensmr.edudrive.persistence.Flotte flotte;
+    @Autowired ma.ensmr.edudrive.persistence.SuiviPedagogique pedagogie;
+    @Autowired ma.ensmr.edudrive.auth.Comptes comptes;
+
+    @Test
+    void echecDebitAnnuleLaReservation() {
+        jdbc.execute("alter table mouvement add constraint panne_test check (eleve_id <> 101)");
+        try {
+            assertThat(reserver("operation-F").statut()).isEqualTo(500);
+            assertThat(planning.parOperation(101, "operation-F")).isEmpty();
+            assertThat(planning.forfait(101).orElseThrow().soldeMinutes()).isEqualTo(120);
+        } finally {
+            jdbc.execute("alter table mouvement drop constraint panne_test");
+        }
+    }
+
+    @Test
+    void annulationLibereEtRejeuNeRecreePas() {
+        var reponse = reserver("operation-G");
+        assertThat(reponse.statut()).isEqualTo(201);
+        var id = reponse.corps().path("id").asLong();
+        client.post().uri("/lecons/{id}/annulation", id).headers(h -> h.setBearerAuth(jeton))
+                .retrieve().toBodilessEntity();
+        assertThat(reserver("operation-G").corps().path("statut").asString()).isEqualTo("ANNULEE");
+        assertThat(planning.forfait(101).orElseThrow().soldeMinutes()).isEqualTo(120);
+        assertThat(reserver("operation-H").statut()).isEqualTo(201);
+        assertThat(planning.mouvements(101)).extracting(Planning.Mouvement::minutes)
+                .containsExactly(-60, 60, -60);
+    }
+
+    @Test
+    void flotteEtReferentiel() {
+        assertThat(pedagogie.questions("Signalisation", 1)).hasSize(1);
+        assertThat(jdbc.queryForObject("select count(distinct domaine) from competence", Integer.class)).isEqualTo(4);
+        jdbc.update("insert into entretien(vehicule_id,nature,echeance) values(301,'controle',current_date-1)");
+        try {
+            assertThat(flotte.echeances(java.time.LocalDate.now())).hasSize(1);
+            assertThat(planning.vehiculesDisponibles()).extracting(Planning.Vehicule::id).containsExactly(302L);
+            assertThat(reserver("operation-I").statut()).isEqualTo(409);
+        } finally {
+            jdbc.update("delete from entretien where vehicule_id=301");
+        }
+    }
+
+    @Test
+    void compteEtAttribution() {
+        var u = comptes.inscrireEleve("nouveau@demo.test", "Test", comptes.parId(101).orElseThrow().motDePasseHache());
+        assertThat(u.actif()).isFalse();
+        comptes.activer(u.id());
+        assertThat(jdbc.queryForObject("select count(*) from audit where action='MODIFICATION_UTILISATEUR' and cible=?",
+                Integer.class,u.id())).isOne();
+        assertThat(comptes.parContact("nouveau@demo.test").orElseThrow().actif()).isTrue();
+        var secretaire = client.post().uri("/auth/connexion")
+                .body(Map.of("contact", "secretaire@demo.test", "motDePasse", motDePasse))
+                .retrieve().body(JsonNode.class).path("accessToken").asString();
+        client.post().uri("/eleves/{id}/forfait", u.id()).headers(h -> h.setBearerAuth(secretaire))
+                .body(Map.of("modeleId", 1)).retrieve().toBodilessEntity();
+        assertThat(planning.soldes(false, null)).extracting(Planning.Forfait::eleveId).contains(u.id());
+        assertThat(jdbc.queryForObject("select modele_id from forfait where eleve_id=?", Long.class, u.id())).isEqualTo(1L);
+        assertThat(jdbc.queryForObject("select count(*) from audit where action='ATTRIBUTION'", Integer.class)).isEqualTo(1);
+    }
+
+    @Test
+    void cycleEtEvaluation() {
+        var moniteur = client.post().uri("/auth/connexion")
+                .body(Map.of("contact", "moniteur2@demo.test", "motDePasse", motDePasse))
+                .retrieve().body(JsonNode.class).path("accessToken").asString();
+        for (String action : List.of("demarrage", "fin")) {
+            client.post().uri("/lecons/700/" + action).headers(h -> h.setBearerAuth(moniteur))
+                    .retrieve().toBodilessEntity();
+        }
+        client.post().uri("/lecons/700/evaluations").headers(h -> h.setBearerAuth(moniteur))
+                .body(Map.of("competence", "Freinage", "niveau", 4)).retrieve().toBodilessEntity();
+        assertThat(pedagogie.livret(104).getFirst().domaine()).isEqualTo("D1");
+        assertThat(planning.evaluations(104).getFirst().niveau()).isEqualTo(4);
+        var jour = planning.creneau(510).orElseThrow().debut().toLocalDate();
+        assertThat(indicateurs.niveaux(jour,jour.plusDays(1)).getFirst().moyenne()).isEqualByComparingTo("4");
+        jdbc.update("insert into examen(eleve_id,moniteur_id,nature,debut,admis) values(104,202,'PRATIQUE',?,true)",
+                jour.atTime(12,0));
+        assertThat(indicateurs.examens(jour,jour.plusDays(1)).getFirst().reussitePct()).isEqualByComparingTo("100");
+        erreurSql("23514", "update reservation set statut='CONFIRMEE' where id=700");
+    }
+
+    @Autowired ma.ensmr.edudrive.persistence.Indicateurs indicateurs;
+    @Autowired ma.ensmr.edudrive.persistence.Roles roles;
+    @Autowired ma.ensmr.edudrive.persistence.Permissions permissions;
+    @Autowired ma.ensmr.edudrive.persistence.JournalAudit journal;
+    @Autowired ma.ensmr.edudrive.persistence.ListeAttente attente;
+    @Autowired ma.ensmr.edudrive.persistence.Synchronisations synchronisations;
+    @Autowired ma.ensmr.edudrive.persistence.Messagerie messages;
+    @Autowired ma.ensmr.edudrive.persistence.Trajets trajets;
+
+    private String connexion(String utilisateur) {
+        return client.post().uri("/auth/connexion")
+                .body(Map.of("contact", utilisateur + "@demo.test", "motDePasse", motDePasse))
+                .retrieve().body(JsonNode.class).path("accessToken").asString();
+    }
+
+    private Reponse post(String token, String chemin, Object corps) {
+        var requete = client.post().uri(chemin).headers(h -> h.setBearerAuth(token));
+        if (corps != null) requete.body(corps);
+        return requete.exchange((req, res) -> new Reponse(res.getStatusCode().value(), json.readTree(res.getBody())));
+    }
+
+    private Reponse choisir(String token, long id, String operation) {
+        var c = planning.creneau(id).orElseThrow();
+        return post(token, "/lecons", Map.of("operationId", operation, "creneauId", id,
+                "moniteurId", c.moniteurId(), "vehiculeId", c.vehiculeId(), "dureeMinutes", c.dureeMinutes()));
+    }
+
+    private void coherent(long eleve) {
+        assertThat(jdbc.queryForObject("""
+                select f.solde = f.minutes_initiales + coalesce(sum(m.minutes),0)
+                from forfait f left join mouvement m using(eleve_id) where f.eleve_id=? group by f.eleve_id
+                """, Boolean.class, eleve)).isTrue();
+    }
+
+    @Test
+    void forfaitInsuffisantDeuxHoraires() throws Exception {
+        var resultats = simultanees(() -> choisir(jeton,501,"heure-A"), () -> choisir(jeton,506,"heure-B"));
+        assertThat(resultats).extracting(Reponse::statut).containsExactlyInAnyOrder(201,422);
+        assertThat(resultats.stream().filter(r -> r.statut()==422).findFirst().orElseThrow().corps()
+                .path("code").asString()).isEqualTo("SOLDE_INSUFFISANT");
+        assertThat(planning.mouvements(101)).hasSize(1);
+        assertThat(planning.forfait(101).orElseThrow().soldeMinutes()).isIn(30,60);
+        coherent(101);
+    }
+
+    @Test
+    void reportContreReservation() throws Exception {
+        long id = reserver("origine").corps().path("id").asLong();
+        String second = connexion("eleve2");
+        var resultats = simultanees(() -> post(jeton,"/lecons/"+id+"/report",
+                Map.of("creneauId",505,"motif","Concurrence")), () -> choisir(second,505,"cible"));
+        assertThat(resultats).extracting(Reponse::statut).containsExactlyInAnyOrder(201,409);
+        assertThat(jdbc.queryForObject("select count(*) from reservation where creneau_id=505", Integer.class)).isOne();
+        boolean reporte = resultats.getFirst().statut()==201;
+        assertThat(planning.lecon(id).orElseThrow().creneau().id()).isEqualTo(reporte ? 505 : 501);
+        assertThat(planning.forfait(101).orElseThrow().soldeMinutes()).isEqualTo(reporte ? 90 : 60);
+        assertThat(planning.forfait(102).orElseThrow().soldeMinutes()).isEqualTo(reporte ? 120 : 90);
+        coherent(101);
+        coherent(102);
+    }
+
+    @Test
+    void doubleAnnulation() throws Exception {
+        long id = reserver("annuler").corps().path("id").asLong();
+        String chemin = "/lecons/"+id+"/annulation";
+        assertThat(simultanees(() -> post(jeton,chemin,null), () -> post(jeton,chemin,null)))
+                .extracting(Reponse::statut).containsExactlyInAnyOrder(200,409);
+        assertThat(planning.mouvements(101)).extracting(Planning.Mouvement::minutes).containsExactly(60,-60);
+        assertThat(planning.forfait(101).orElseThrow().soldeMinutes()).isEqualTo(120);
+    }
+
+    @Test
+    void derogationLimiteeALoperation() {
+        assertThat(reserver("premiere").statut()).isEqualTo(201);
+        assertThat(choisir(jeton,506,"sans").statut()).isEqualTo(422);
+        assertThat(post(connexion("secretaire"),"/eleves/101/derogations",
+                Map.of("operationId","accord","creneauId",506,"motif","Autorisation")).statut()).isEqualTo(201);
+        assertThat(choisir(jeton,506,"autre").statut()).isEqualTo(422);
+        var accord = choisir(jeton,506,"accord");
+        assertThat(accord.statut()).isEqualTo(201);
+        assertThat(choisir(jeton,506,"accord").statut()).isEqualTo(200);
+        assertThat(planning.forfait(101).orElseThrow().soldeMinutes()).isEqualTo(-30);
+        coherent(101);
+        erreurSql("23514","delete from derogation where eleve_id=101 and operation_id='accord'");
+        assertThat(post(jeton,"/lecons/"+accord.corps().path("id").asLong()+"/annulation",null).statut()).isEqualTo(200);
+        assertThat(planning.forfait(101).orElseThrow().soldeMinutes()).isEqualTo(60);
+    }
+
+    @Test
+    void refusEcrituresIncompletes() {
+        erreurSql("23514","update forfait set solde=1 where eleve_id=101");
+        erreurSql("23514","insert into reservation(eleve_id,creneau_id,creneau_reserve,operation_id,statut) " +
+                "values (101,501,501,'orpheline','CONFIRMEE')");
+        erreurSql("23514","insert into mouvement(eleve_id,nature,minutes,auteur_id,motif) " +
+                "values(101,'AJUSTEMENT',5,401,'isolé')");
+        erreurSql("23514","insert into mouvement(eleve_id,nature,minutes,auteur_id,motif) " +
+                "values(101,'AJUSTEMENT',-130,401,'dépassement')");
+        assertThat(planning.parOperation(101,"orpheline")).isEmpty();
+        assertThat(planning.mouvements(101)).isEmpty();
+        coherent(101);
+    }
+
+    @Test
+    void lieuPartageCapaciteUne() throws Exception {
+        jdbc.update("update lieu set capacite=1 where nom='Circuit A'");
+        jdbc.update("insert into creneau select 511,debut,60,type_lecon,202,302,lieu,true from creneau where id=501");
+        try {
+            String autre = connexion("eleve2");
+            var resultats = simultanees(() -> reserver("siteA"), () -> choisir(autre,511,"siteB"));
+            assertThat(resultats).extracting(Reponse::statut).containsExactlyInAnyOrder(201,409);
+            var date = planning.creneau(501).orElseThrow().debut().toLocalDate();
+            assertThat(planning.offres(104,date.atStartOfDay(),date,null,null,null))
+                    .extracting(Planning.Creneau::id).doesNotContain(501L,511L).contains(505L);
+            coherent(101);
+            coherent(102);
+        } finally {
+            jdbc.update("update lieu set capacite=null where nom='Circuit A'");
+        }
+    }
+
+    @Test
+    void respecteCapaciteConfigureeEtDisponibilites() {
+        jdbc.update("update lieu set capacite=2 where nom='Circuit A'");
+        jdbc.update("insert into creneau select 511,debut,60,type_lecon,202,302,lieu,true from creneau where id=501");
+        try {
+            assertThat(reserver("premiere-piste").statut()).isEqualTo(201);
+            String autre = connexion("eleve2");
+            assertThat(choisir(autre,511,"seconde-piste").statut()).isEqualTo(201);
+            assertThat(planning.forfait(102).orElseThrow().soldeMinutes()).isEqualTo(60);
+            assertThat(planning.agenda(null,null,null,planning.creneau(501).orElseThrow().debut().toLocalDate())).hasSize(2);
+        } finally {
+            jdbc.update("update lieu set capacite=null where nom='Circuit A'");
+        }
+    }
+
+    @Test
+    void occupationRespecteLaFlotteEtLesAlternatives() {
+        var heure = planning.creneau(501).orElseThrow().debut();
+        var horsService = planning.creneau(508).orElseThrow().debut();
+        var indisponibles = indicateurs.occupation(horsService,horsService.plusHours(1));
+        assertThat(indisponibles).hasSize(2).allSatisfy(r -> {
+            assertThat(r.offertes()).isZero();
+            assertThat(r.disponibles()).isZero();
+            assertThat(r.occupationPct()).isNull();
+        });
+        jdbc.update("insert into incident(vehicule_id,auteur_id,description,grave,statut) " +
+                "values(301,201,'Occupation',true,'DECLARE')");
+        try {
+            var ressources = indicateurs.occupation(heure,heure.plusHours(1));
+            assertThat(ressources).hasSize(4).allSatisfy(r -> {
+                // 503 et 504 restent disponibles sur le véhicule 302.
+                assertThat(r.offertes()).isEqualByComparingTo(r.identifiant()==301 ? "0" : "60");
+            });
+            assertThat(planning.creneau(501).orElseThrow().disponible()).isFalse();
+            assertThat(planning.creneau(503).orElseThrow().disponible()).isTrue();
+        } finally {
+            jdbc.update("delete from incident where description='Occupation'");
+        }
+    }
+
+    @Test
+    void indicateursConformesAuPlanning() {
+        assertThat(reserver("tableau").statut()).isEqualTo(201);
+        var debut = planning.creneau(501).orElseThrow().debut();
+        var jour = debut.toLocalDate();
+        var fin = jour.plusDays(1);
+        var bilan = indicateurs.bilan(jour,fin);
+        assertThat(bilan.lecons()).isEqualTo(planning.agenda(null,null,null,jour).size()).isOne();
+        assertThat(bilan.minutesReservees()).isEqualTo(60);
+        var activite = indicateurs.activite(jour,fin,"B").getFirst();
+        assertThat(activite.total()).isEqualTo(planning.agenda(null,201L,301L,jour).size());
+        assertThat(activite.statut()).isEqualTo("CONFIRMEE");
+        assertThat(indicateurs.demandes(jour,fin).getFirst().intentionsConfirmees()).isOne();
+        jdbc.update("insert into immobilisation(vehicule_id,debut,fin,motif) values(301,?,?,'test')",
+                debut.plusMinutes(65),debut.plusMinutes(75));
+        try {
+            var occupation = indicateurs.occupation(debut.plusMinutes(30),debut.plusMinutes(90));
+            var voiture = occupation.stream().filter(x -> x.ressource().equals("VEHICULE") && x.identifiant()==301)
+                    .findFirst().orElseThrow();
+            assertThat(occupation.stream().filter(x -> x.identifiant()==201).findFirst().orElseThrow()
+                    .offertes()).isEqualByComparingTo("50");
+            assertThat(voiture.reservees()).isEqualByComparingTo("30");
+            assertThat(voiture.offertes()).isEqualByComparingTo("50");
+            assertThat(voiture.disponibles()).isEqualByComparingTo("20");
+            assertThat(voiture.occupationPct()).isEqualByComparingTo("60");
+            assertThat(planning.creneau(505).orElseThrow().disponible()).isFalse();
+        } finally {
+            jdbc.update("delete from immobilisation where motif='test'");
+        }
+        assertThat(indicateurs.examens(jour,fin)).isEmpty();
+    }
+
+    @Test
+    void depotsComplementaires() {
+        assertThat(roles.duCompte(101)).containsExactly("ELEVE");
+        jdbc.update("insert into permission values ('LECTURE_TEST')");
+        assertThat(permissions.associer("ELEVE","LECTURE_TEST")).isOne();
+        assertThat(permissions.duCompte(101)).contains("LECTURE_TEST");
+        assertThat(attente.inscrire(101,501,1)).isOne();
+        assertThat(attente.inscrire(101,501,1)).isZero();
+        assertThat(attente.inscrits(501)).containsExactly(101L);
+        assertThat(synchronisations.enregistrer(101,"op","{}")).isOne();
+        assertThat(synchronisations.enregistrer(101,"op","[]")).isZero();
+        assertThat(synchronisations.resultat(101,"op")).contains("{}");
+        var page = org.springframework.data.domain.PageRequest.of(0,10);
+        assertThat(messages.envoyer(101,401,null,101L,"Bonjour")).isOne();
+        assertThat(messages.conversation(401,null,101L,page)).hasSize(1);
+        assertThat(messages.conversation(102,null,101L,page)).isEmpty();
+        assertThat(journal.tracer(401L,"EXPORT",101,"test","127.0.0.1","{}","{}")).isOne();
+        assertThat(journal.periode(java.time.Instant.EPOCH,java.time.Instant.now().plusSeconds(60),page)).isNotEmpty();
+    }
+
+    private JsonNode lire(String token, String chemin) {
+        return client.get().uri(chemin).headers(h -> h.setBearerAuth(token)).retrieve().body(JsonNode.class);
+    }
+
+    @Test
+    void reaffectationAvecAbsenceEtRevision() {
+        String secretariat = connexion("secretaire");
+        String moniteur = connexion("moniteur1");
+        var debut = planning.creneau(501).orElseThrow().debut();
+        long id = reserver("reaffectation").corps().path("id").asLong();
+        var offre = Map.of("debut", debut.toString(), "type", "Circuit", "lieu", "Circuit A",
+                "moniteurId", 202, "vehiculeId", 301, "dureeMinutes", 60);
+        var publication = post(secretariat, "/creneaux?remplacementDe=" + id, offre);
+        assertThat(publication.statut()).isEqualTo(201);
+        long cible = publication.corps().path("id").asLong();
+        var absence = post(moniteur, "/plages", Map.of("debut", debut.toString(),
+                "fin", debut.plusHours(2).toString(), "disponible", false, "motif", "Congé"));
+        assertThat(absence.statut()).isEqualTo(201);
+        long plage = absence.corps().path("plage").path("id").asLong();
+        assertThat(post(secretariat, "/plages/" + plage + "/decision", Map.of("accepter", true)).statut()).isEqualTo(200);
+        assertThat(choisir(connexion("eleve2"), 505, "absent").statut()).isEqualTo(409);
+        assertThat(lire(secretariat, "/lecons/" + id + "/remplacements").get(0).path("id").asLong()).isEqualTo(cible);
+        var choix = Map.of("initialId", 501, "creneauId", cible, "motif", "Remplacement");
+        assertThat(post(secretariat, "/lecons/" + id + "/reaffectation", choix).statut()).isEqualTo(200);
+        var agenda = lire(jeton, "/lecons?statut=CONFIRMEE&moniteurId=202&eleveId=101");
+        assertThat(agenda.get(0).path("revision").asLong()).isOne();
+        assertThat(planning.forfait(101).orElseThrow().soldeMinutes()).isEqualTo(60);
+        assertThat(planning.mouvements(101)).hasSize(1);
+    }
+
+    @Test
+    void derniereRevisionEtSuiviSurPostgres() {
+        String moniteur = connexion("moniteur1");
+        String eleve = jeton;
+        long id = reserver("suivi").corps().path("id").asLong();
+        // La séance de démonstration 700 est utilisée par un autre test. Avancer une séance indépendante.
+        var debut = java.time.LocalDateTime.now(java.time.ZoneId.of("Africa/Casablanca")).minusMinutes(15);
+        jdbc.update("insert into creneau select 511,?,60,type_lecon,moniteur_id,vehicule_id,lieu,true from creneau where id=501", debut);
+        jdbc.update("update reservation set creneau_id=511 where id=?", id);
+        String url = "/lecons/" + id + "/";
+        var saisie = Map.of("action", "DEMARRAGE", "revision", 1, "dateLocale", debut.plusMinutes(1).toString(),
+                "operationId", "demarrage-test");
+        var premier = post(moniteur, url + "synchronisation", saisie);
+        assertThat(premier.statut()).isEqualTo(200);
+        assertThat(premier.corps().path("revision").asLong()).isEqualTo(2);
+        assertThat(post(moniteur, url + "synchronisation", saisie).corps().path("dejaAppliquee").asBoolean()).isTrue();
+        var code = post(eleve, url + "qr", null).corps().path("code").asString();
+        assertThat(post(moniteur, url + "presence", Map.of("code", code)).statut()).isEqualTo(204);
+        assertThat(post(moniteur, url + "presence", Map.of("code", code)).statut()).isEqualTo(409);
+        assertThat(post(eleve, url + "consentement", Map.of("actif", true)).statut()).isEqualTo(204);
+        assertThat(post(moniteur, url + "positions", Map.of("latitude", 33.5, "longitude", -7.6)).statut()).isEqualTo(201);
+        assertThat(lire(eleve, url + "trajet").path("points").size()).isOne();
+        assertThat(post(moniteur, url + "releves", Map.of("depart", true, "kilometrage", 100, "carburant", 75)).statut()).isEqualTo(200);
+        assertThat(post(moniteur, url + "releves", Map.of("depart", false, "kilometrage", 110, "carburant", 70)).statut()).isEqualTo(200);
+        assertThat(post(moniteur, url + "fin", null).statut()).isEqualTo(200);
+        assertThat(post(moniteur, url + "note-privee", Map.of("texte", "Privé")).statut()).isEqualTo(204);
+        assertThat(lire(moniteur, url + "note-privee").path("texte").asString()).isEqualTo("Privé");
+        assertThat(post(eleve, url + "avis", Map.of("seance", 5, "moniteur", 4)).statut()).isEqualTo(201);
+        assertThat(post(moniteur, url + "evaluations", Map.of("competence", "Freinage", "niveau", 4)).statut()).isEqualTo(201);
+        assertThat(lire(eleve, "/lecons").get(0).path("revision").asLong()).isEqualTo(4);
+        assertThat(post(eleve, url + "consentement", Map.of("actif", false)).statut()).isEqualTo(204);
+        assertThat(trajets.parcours(id)).isEmpty();
+    }
+
+    @Test
+    void messagerieEtSignalementAvecAlertes() {
+        String secretaire = connexion("secretaire");
+        String moniteur = connexion("moniteur1");
+        long id = reserver("messages").corps().path("id").asLong();
+        String url = "/lecons/" + id + "/";
+        assertThat(post(jeton, url + "messages", Map.of("texte","Bonjour")).statut()).isEqualTo(204);
+        assertThat(lire(moniteur, url + "messages").get(0).path("texte").asString()).isEqualTo("Bonjour");
+        var incident = post(moniteur, url + "signalements",
+                Map.of("nature", "Voyant", "gravite", "GRAVE", "description", "Freins"));
+        assertThat(incident.statut()).isEqualTo(201);
+        assertThat(lire(secretaire, "/signalements").get(0).path("vehiculeId").asLong()).isEqualTo(301);
+        assertThat(post(secretaire, "/annonces", Map.of("destinataires", List.of(101,102), "message", "Test")).statut()).isEqualTo(204);
+        assertThat(lire(jeton, "/moi/notifications").get(0).path("message").asString()).isEqualTo("Test");
+        assertThat(lire(secretaire, "/vehicules/disponibles?categorie=B&boite=MANUELLE").size()).isOne();
+    }
+
+    @Test
+    void liaisonEtSuspensionSansActivationIndue() {
+        var u = comptes.inscrireEleve("liaison@demo.test", "Test", comptes.parId(101).orElseThrow().motDePasseHache());
+        assertThatThrownBy(() -> comptes.reactiver(u.id())).isInstanceOf(ma.ensmr.edudrive.api.ErreurApi.class);
+        comptes.activer(u.id());
+        comptes.lierGoogle(u.id(), "sujet-test");
+        comptes.lierGoogle(u.id(), "sujet-test");
+        assertThat(comptes.parGoogle("sujet-test").orElseThrow().id()).isEqualTo(u.id());
+        assertThatThrownBy(() -> comptes.lierGoogle(101, "sujet-test")).isInstanceOf(ma.ensmr.edudrive.api.ErreurApi.class);
+        comptes.suspendre(u.id());
+        assertThat(comptes.parId(u.id()).orElseThrow().actif()).isFalse();
+        assertThatThrownBy(() -> comptes.activer(u.id())).isInstanceOf(ma.ensmr.edudrive.api.ErreurApi.class);
+        comptes.reactiver(u.id());
+        assertThat(comptes.parId(u.id()).orElseThrow().actif()).isTrue();
+    }
+
+    @Test
+    void gpsSousConsentement() {
+        var id = reserver("gps").corps().path("id").asLong();
+        jdbc.update("insert into suivi(lecon_id) values (?)",id);
+        erreurSql("23514","insert into position_gps values (?,now(),1,1)",id);
+        jdbc.update("update reservation set statut='EN_COURS',debut_reel=localtimestamp-interval '2 minutes' where id=?",id);
+        erreurSql("23514","insert into position_gps values (?,now(),1,1)",id);
+        jdbc.update("update suivi set consentement=now()-interval '1 minute' where lecon_id=?",id);
+        var instant = jdbc.queryForObject("select now()", java.time.OffsetDateTime.class).toInstant();
+        assertThat(trajets.ajouter(id,instant,33.5,-7.6)).isOne();
+        assertThat(trajets.parcours(id)).hasSize(1);
+        jdbc.update("update suivi set retrait=now() where lecon_id=?",id);
+        assertThat(trajets.parcours(id)).isEmpty();
+        erreurSql("23514","insert into position_gps values (?,now(),1,1)",id);
+    }
+}

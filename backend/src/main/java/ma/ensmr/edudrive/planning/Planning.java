@@ -1,9 +1,13 @@
 package ma.ensmr.edudrive.planning;
 
+import ma.ensmr.edudrive.api.ErreurApi;
+
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 // Contrat de persistance. L'adaptateur H2 est limité au profil p1.
 public interface Planning {
@@ -45,6 +49,42 @@ public interface Planning {
     Optional<Operation> operation(long moniteur, String operationId);
     void memoriser(long moniteur, String operationId, Operation operation);
     void verrouiller();
+    default void verrouillerReservation(long eleve, long creneau) { verrouiller(); }
+
+    default List<Lecon> chevauchements(Creneau c, long eleve) { return lecons(); }
+
+    default ErreurApi conflit(Creneau c, long eleve, Long ignorer) {
+        var autres = chevauchements(c, eleve).stream().filter(l -> ignorer == null || l.id() != ignorer).toList();
+        return ReservationService.conflit(c, eleve, autres, true);
+    }
+
+    default List<Creneau> offres(long eleve, LocalDateTime minimum, LocalDate date, Long moniteur,
+                                 String type, Integer duree) {
+        var occupations = lecons();
+        return creneaux().stream().filter(Creneau::disponible)
+                .filter(c -> !c.debut().isBefore(minimum))
+                .filter(c -> date == null || date.equals(c.debut().toLocalDate()))
+                .filter(c -> moniteur == null || moniteur == c.moniteurId())
+                .filter(c -> type == null || type.equalsIgnoreCase(c.type()))
+                .filter(c -> duree == null || duree == c.dureeMinutes())
+                .filter(c -> ReservationService.conflit(c, eleve, occupations, true) == null).toList();
+    }
+
+    default List<Lecon> agenda(Long eleve, Long moniteur, Long vehicule, LocalDate date) {
+        return lecons().stream()
+                .filter(l -> eleve == null || eleve == l.eleveId())
+                .filter(l -> moniteur == null || moniteur == l.creneau().moniteurId())
+                .filter(l -> vehicule == null || vehicule == l.creneau().vehiculeId())
+                .filter(l -> date == null || date.equals(l.creneau().debut().toLocalDate())).toList();
+    }
+
+    default Map<Statut, Long> totaux(LocalDate debut, LocalDate fin) {
+        return lecons().stream()
+                .filter(l -> debut == null || !l.creneau().debut().toLocalDate().isBefore(debut))
+                .filter(l -> fin == null || !l.creneau().debut().toLocalDate().isAfter(fin))
+                .collect(Collectors.groupingBy(Lecon::statut, Collectors.counting()));
+    }
+
     List<Creneau> creneaux();
     Optional<Creneau> creneau(long id);
     List<Lecon> lecons();
@@ -54,6 +94,13 @@ public interface Planning {
     Optional<Forfait> forfait(long eleveId);
     List<Modele> modeles();
     void attribuer(Forfait forfait);
+    default void attribuer(Forfait forfait, long modeleId) { attribuer(forfait); }
+
+    default List<Forfait> soldes(boolean epuises, LocalDate echeance) {
+        return forfaits().stream()
+                .filter(f -> !epuises || f.soldeMinutes() <= 0)
+                .filter(f -> echeance == null || !f.finValidite().isAfter(echeance)).toList();
+    }
     void prolonger(long eleveId, LocalDate fin);
     void ajuster(long eleveId, int minutes, String nature, long auteur, String motif);
     void autoriser(Derogation derogation);

@@ -42,7 +42,7 @@ Le contrôleur transforme la requête en objet Java. Le service vérifie les rè
 
 ## Règles du profil local
 
-- Les dates et heures métier sont celles de Casablanca. Les bornes de dates sont inclusives. Deux leçons contiguës sont permises. Un lieu nommé « Circuit » suivi d’un espace et d’un identifiant est traité comme une piste exclusive. L’agence est un point de rendez-vous partagé.
+- Les dates et heures métier sont celles de Casablanca. Les bornes de dates sont inclusives. Deux leçons contiguës sont permises. Sur H2, un lieu nommé « Circuit » suivi d’un espace et d’un identifiant est traité comme une piste exclusive. Sur PostgreSQL, la capacité configurée dans `lieu` détermine le nombre de leçons simultanées. Une capacité vide laisse le lieu partagé. L’agence est un point de rendez-vous partagé.
 - `GET /lecons` accepte date, debut, fin, moniteurId, vehiculeId, eleveId, statut et lieu. Les filtres se cumulent dans les limites du rôle connecté. La réponse inclut revision.
 - `GET /creneaux/suggestions` classe jusqu’à dix offres couvertes par le forfait. Les critères valent chacun un point pour cette démo. Le moniteur et le lieu préférés sont passés en paramètres moniteurId et lieu. Les autres critères sont le jour et l’heure habituels et un intervalle de sept jours maximum avec une autre leçon. La proximité utilise le nom du lieu.
 - L’attente donne une position d’arrivée. En cas de libération, l’ordre de traitement privilégie la prochaine date d’examen officiel puis l’ordre d’inscription. Le délai de deux jours reste en vigueur tant que X08 est ouvert.
@@ -120,10 +120,12 @@ POST /admin/comptes/{id}/suspension et POST /admin/comptes/{id}/reactivation exi
 
 ## Vérifications locales
 
-Depuis `backend`, exécuter `.\mvnw.cmd clean test`. Résultat sur cette version avec Java 21 et H2, 37 tests réussis sans échec ni test ignoré. Le test de retour arrière provoque volontairement une erreur SQL `TEST_DEBIT` pour vérifier qu’aucune réservation incomplète ne subsiste.
+Depuis `backend`, exécuter `.\mvnw.cmd clean verify` avec Java 21 et Docker Desktop démarré. La version intégrée a réussi 62 tests, dont 25 sur PostgreSQL 16, sans échec ni test ignoré. Les tests de retour arrière provoquent volontairement les erreurs SQL `TEST_DEBIT` et `panne_test` pour vérifier qu’aucune réservation incomplète ne subsiste. Vérifier le nombre de tests ignorés car Testcontainers désactive la suite PostgreSQL si Docker est indisponible.
 
 Sur un démarrage neuf du profil p1, rejouer la [collection Postman](../../backend/EduDrive-P1.postman_collection.json) dans l’ordre. Le rejeu HTTP local de la collection a validé 54 requêtes et 70 assertions. Redémarrer le profil avant de passer à la démonstration manuelle pour retrouver les soldes initiaux.
 
 ## Limites de l’intégration
 
-H2 et les collections Java du profil p1 servent aux tests locaux. L’intégration PostgreSQL, la persistance multi-instance, l’affichage Flutter, le push externe et la signature du compte rendu restent à raccorder. Les notifications locales se lisent via HTTP. La fenêtre de dérogation flash, le suivi GPS en approche et le rôle d’arbitrage définitif restent à trancher.
+Le [profil postgres](../p3/Guide-P3.md) utilise les migrations Flyway de P3 et la migration [V8](../../backend/src/main/resources/db/migration/V8__planning_p1.sql) pour le planning. La migration [V9](../../backend/src/main/resources/db/demo/V9__ressources_p1.sql) complète les données de démonstration. Les quatre tests de contrat Flutter et le rejeu HTTP des 54 requêtes de la collection avec 70 assertions ont réussi sur une base PostgreSQL neuve. Un redémarrage avec le même volume conserve les réservations.
+
+Les sessions, les défis de connexion et les QCM de `ExamensService` restent en mémoire. Les notifications locales se lisent via HTTP. La persistance multi-instance, le push externe et la signature du compte rendu restent à raccorder. La fenêtre de dérogation flash, le suivi GPS en approche et le rôle d’arbitrage définitif restent à trancher.

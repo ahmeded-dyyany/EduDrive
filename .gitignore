@@ -2,3 +2,7 @@
 *.iml
 backend/target/
 .vscode/
+
+/specifications/
+.env
+*.log

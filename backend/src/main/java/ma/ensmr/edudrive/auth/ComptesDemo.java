@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import static ma.ensmr.edudrive.auth.Compte.Role.*;
 
 @Component
-@Profile("p1")
+@Profile("p1 & !postgres")
 class ComptesDemo implements Comptes {
     private final Map<String, Compte> comptes;
     private final java.util.Set<Long> suspendus = ConcurrentHashMap.newKeySet();
