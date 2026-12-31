@@ -16,13 +16,16 @@ import java.time.ZoneId;
 @EnableScheduling
 public class Rappels {
     private final Planning planning;
+    private final EntretienService entretien;
     private final PreparationService preparation;
     private final ma.ensmr.edudrive.auth.Comptes comptes;
     private final Clock horloge;
 
-    Rappels(Planning planning, Clock horloge, PreparationService preparation, ma.ensmr.edudrive.auth.Comptes comptes,
+    Rappels(Planning planning, Clock horloge, PreparationService preparation, EntretienService entretien,
+            ma.ensmr.edudrive.auth.Comptes comptes,
             @Value("${edudrive.zone}") String zone) {
         this.preparation = preparation;
+        this.entretien = entretien;
         this.comptes = comptes;
         this.planning = planning;
         this.horloge = horloge.withZone(ZoneId.of(zone));
@@ -32,6 +35,7 @@ public class Rappels {
     @Transactional
     public void notifier() {
         planning.verrouiller();
+        planning.vehiculesDisponibles().forEach(v -> entretien.verifier(v.id()));
         var maintenant = LocalDateTime.now(horloge);
         for (var f : planning.forfaits()) {
             long id = f.eleveId();

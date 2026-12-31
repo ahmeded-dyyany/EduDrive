@@ -10,5 +10,7 @@ public interface Comptes {
     void lierGoogle(long id, String sujet);
     Compte inscrireEleve(String contact, String nom, String hachage);
     void activer(long id);
+    void suspendre(long id);
+    void reactiver(long id);
     void changerMotDePasse(long id, String hachage);
 }

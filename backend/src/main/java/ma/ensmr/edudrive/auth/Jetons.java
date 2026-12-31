@@ -74,6 +74,11 @@ class Jetons {
         sessions.remove(jwt.getClaimAsString("sid"));
     }
 
+    synchronized void suspendre(long id) {
+        comptes.suspendre(id);
+        revoquer(id);
+    }
+
     synchronized void revoquer(long compteId) {
         sessions.values().removeIf(s -> s.compteId() == compteId);
     }

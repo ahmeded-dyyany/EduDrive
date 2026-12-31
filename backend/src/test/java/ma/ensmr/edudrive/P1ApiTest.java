@@ -46,6 +46,9 @@ class P1ApiTest {
         jdbc.update("DELETE FROM p1_synchro");
         jdbc.update("UPDATE p1_lecon SET revision=0 WHERE id=700");
         jdbc.update("DELETE FROM p1_attente");
+        jdbc.update("DELETE FROM p1_signalement");
+        jdbc.update("DELETE FROM p1_message");
+        jdbc.update("DELETE FROM p1_echeance");
         jdbc.update("DELETE FROM p1_alerte");
         jdbc.update("DELETE FROM p1_blanc");
         jdbc.update("DELETE FROM p1_candidat");
@@ -267,6 +270,7 @@ class P1ApiTest {
         post("/auth/totp", null, saisie, 401);
         get("/statistiques", acces, 200);
         verifierQcm(acces);
+        verifierAdministration(acces);
         String rapport = client.get().uri("/statistiques/export.csv?debut=2000-01-01&fin=2099-01-01")
                 .headers(h -> h.setBearerAuth(acces)).retrieve().body(String.class);
         assertThat(rapport).contains("minutes_reelles","700;");
@@ -484,6 +488,47 @@ class P1ApiTest {
         } finally {
             jdbc.update("UPDATE p1_creneau SET debut=? WHERE id=501",initial);
         }
+    }
+
+    @Test
+    void communicationEtSignalements() {
+        var eleve = token("eleve3");
+        var m = token("moniteur2");
+        var autre = token("eleve1");
+        var s = token("secretaire");
+        String fil="/lecons/700/messages";
+        post(fil,eleve,Map.of("texte","Test"),204);
+        get(fil,autre,403);
+        assertThat(get(fil,m,200).size()).isOne();
+        assertThat(get(fil,s,200).size()).isOne();
+        var d = Map.of("nature","Voyant","description","Test","gravite","GRAVE");
+        long id = post("/lecons/700/signalements",m,d,201).path("id").asLong();
+        assertThat(get("/signalements",eleve,200).size()).isZero();
+        String url="/signalements/"+id+"/avancer?statutInitial=";
+        post(url+"DECLARE",eleve,null,403);
+        post(url+"DECLARE",s,null,200);
+        post(url+"DECLARE",s,null,409);
+        post(url+"PRIS_EN_CHARGE",s,null,200);
+        post("/annonces",s,Map.of("destinataires",List.of(101,102),"message","Test"),204);
+        assertThat(get("/moi/notifications",autre,200).size()).isOne();
+    }
+
+    private void verifierAdministration(String admin) {
+        var session = token("eleve2");
+        var motif = Map.of("motif","Contrôle du compte");
+        post("/admin/comptes/102/suspension",admin,motif,204);
+        get("/moi",session,401);
+        post("/admin/comptes/102/reactivation",admin,motif,204);
+        get("/moi",session,401);
+        get("/moi",token("eleve2"),200);
+        String url="/vehicules/301/echeances";
+        post(url,admin,Map.of("nature","VIDANGE","dateLimite","2000-01-01"),200);
+        post("/lecons",token("eleve1"),premiere(),409);
+        var etat=Map.of("etat","DISPONIBLE","motif","Vidange effectuée");
+        post("/vehicules/301/etat",admin,etat,409);
+        post(url,admin,Map.of("nature","VIDANGE","kmLimite",10000),200);
+        post("/vehicules/301/etat",admin,etat,200);
+        assertThat(get("/journal?taille=2",admin,200).size()).isEqualTo(2);
     }
 
     @Test

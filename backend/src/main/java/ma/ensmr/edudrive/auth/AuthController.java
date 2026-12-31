@@ -17,8 +17,12 @@ import org.springframework.web.bind.annotation.*;
 class AuthController {
     private final Authentification auth;
     private final Jetons jetons;
+    private final Comptes comptes;
+    private final ma.ensmr.edudrive.planning.Planning planning;
 
-    AuthController(Authentification auth, Jetons jetons) {
+    AuthController(Authentification auth, Jetons jetons, Comptes comptes, ma.ensmr.edudrive.planning.Planning planning) {
+        this.comptes = comptes;
+        this.planning = planning;
         this.auth = auth;
         this.jetons = jetons;
     }
@@ -27,6 +31,31 @@ class AuthController {
     record Code(@NotBlank String defiId, @NotBlank @Pattern(regexp = "[0-9]{6}") String code) {}
     record Renouvellement(@NotBlank @Size(max = 4096) String refreshToken) {}
     record Profil(long id, String role) {}
+
+    record Suspension(@NotBlank @Size(max=200) String motif) {}
+
+    @PostMapping("/admin/comptes/{id}/suspension")
+    @SecurityRequirement(name = "bearerAuth")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @org.springframework.transaction.annotation.Transactional
+    void suspendre(@AuthenticationPrincipal Jwt jwt, @PathVariable long id, @Valid @RequestBody Suspension demande) {
+        long auteur = Long.parseLong(jwt.getSubject());
+        if (id == auteur) throw ma.ensmr.edudrive.api.ErreurApi.interdit();
+        planning.verrouiller();
+        comptes.parId(id).orElseThrow(() -> ma.ensmr.edudrive.api.ErreurApi.introuvable("id"));
+        planning.tracer(auteur,"SUSPENSION",id,demande.motif());
+        jetons.suspendre(id);
+    }
+
+    @PostMapping("/admin/comptes/{id}/reactivation")
+    @SecurityRequirement(name = "bearerAuth")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @org.springframework.transaction.annotation.Transactional
+    void reactiver(@AuthenticationPrincipal Jwt jwt, @PathVariable long id, @Valid @RequestBody Suspension demande) {
+        planning.verrouiller();
+        planning.tracer(Long.parseLong(jwt.getSubject()),"REACTIVATION",id,demande.motif());
+        comptes.reactiver(id);
+    }
 
     @PostMapping("/auth/connexion")
     ResponseEntity<?> connecter(@Valid @RequestBody Connexion demande) {

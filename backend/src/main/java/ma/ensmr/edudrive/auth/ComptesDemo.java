@@ -16,12 +16,14 @@ import static ma.ensmr.edudrive.auth.Compte.Role.*;
 @Profile("p1")
 class ComptesDemo implements Comptes {
     private final Map<String, Compte> comptes;
+    private final java.util.Set<Long> suspendus = ConcurrentHashMap.newKeySet();
     private final Map<String, Long> identitesGoogle = new ConcurrentHashMap<>();
     private final AtomicLong identifiants = new AtomicLong(1000);
 
     ComptesDemo(PasswordEncoder encoder) {
         // Données fictives réservées au profil local p1.
         String hachage = encoder.encode("DemoEdu!26");
+        suspendus.add(103L);
         comptes = new ConcurrentHashMap<>(Map.of(
                 "eleve1@demo.test", new Compte(101, "Sara", ELEVE, true, hachage),
                 "eleve2@demo.test", new Compte(102, "Yassine", ELEVE, true, hachage),
@@ -65,9 +67,22 @@ class ComptesDemo implements Comptes {
         return compte;
     }
 
-    public void activer(long id) {
+    public synchronized void activer(long id) {
+        if (suspendus.contains(id)) throw ErreurApi.interdit();
         comptes.replaceAll((contact, c) -> c.id() == id
                 ? new Compte(id, c.nom(), c.role(), true, c.motDePasseHache()) : c);
+    }
+
+    public synchronized void reactiver(long id) {
+        if (!suspendus.remove(id)) throw ErreurApi.conflit("COMPTE_NON_SUSPENDU","Ce compte n’est pas suspendu.","id");
+        activer(id);
+    }
+
+    public synchronized void suspendre(long id) {
+        if (parId(id).filter(Compte::actif).isEmpty()) throw ErreurApi.conflit("COMPTE_INACTIF","Ce compte est déjà inactif.","id");
+        suspendus.add(id);
+        comptes.replaceAll((contact, c) -> c.id() == id
+                ? new Compte(id, c.nom(), c.role(), false, c.motDePasseHache()) : c);
     }
 
     public void changerMotDePasse(long id, String hachage) {

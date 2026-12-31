@@ -23,14 +23,16 @@ import static ma.ensmr.edudrive.planning.Planning.*;
 @SecurityRequirement(name = "bearerAuth")
 class RessourcesController {
     private final Planning planning;
+    private final EntretienService entretien;
     private final ReservationService reservations;
     private final Clock horloge;
     private final String valideur;
 
-    RessourcesController(Planning planning, ReservationService reservations, Clock horloge,
+    RessourcesController(Planning planning, ReservationService reservations, Clock horloge, EntretienService entretien,
                          @Value("${edudrive.zone}") String zone,
                          @Value("${edudrive.valideur-plages:}") String valideur) {
         this.planning = planning;
+        this.entretien = entretien;
         this.reservations = reservations;
         this.horloge = horloge.withZone(ZoneId.of(zone));
         this.valideur = valideur;
@@ -152,6 +154,10 @@ class RessourcesController {
                 || planning.lecons().stream().noneMatch(l -> l.creneau().vehiculeId() == id
                 && l.creneau().moniteurId() == acteur(jwt) && l.statut() != Statut.ANNULEE))) throw ErreurApi.interdit();
         boolean change = !v.etat().equals(d.etat().name());
+        if (d.etat()==Etat.DISPONIBLE) {
+            if (entretien.depasse(id)) throw ErreurApi.conflit("ENTRETIEN_REQUIS","Mettez à jour les échéances.","id");
+            entretien.remiseEnService(id);
+        }
         planning.etatVehicule(id,d.etat().name());
         if (change) planning.tracer(acteur(jwt), "VEHICULE", id, d.etat() + " " + d.motif());
         if (d.etat() == Etat.DISPONIBLE) return List.of();

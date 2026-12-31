@@ -75,6 +75,16 @@ Les indices commencent à zéro. POST /admin/qcm/parametres reçoit seuil et sec
 
 POST /admin/preparation règle competences, heures, regularite, examens (poids initiaux 40, 25, 10, 25), seuil (80) et objectifMinutes (1200). Le calcul combine moyenne des niveaux abordés sur 4, minutes réelles plafonnées à l’objectif, série de semaines sur 4 et moyenne des examens blancs. Les exercices de révision sont exclus. Ces paramètres de démonstration sont à valider. Le secrétariat consulte GET /candidats et GET /examens, crée une session par POST /examens avec debut, lieu et capacite, puis appelle POST /examens/{id}/candidats/{eleve}. Après le début, POST /examens/{id}/candidats/{eleve}/resultat reçoit admis (booléen).
 
+## Exploitation et communications
+
+Le secrétariat utilise POST /annonces avec destinataires (liste d’identifiants élèves ou moniteurs) et message. Les participants d’une leçon et le secrétariat peuvent consulter le fil GET /lecons/{id}/messages ou envoyer un message avec POST sur le même chemin et le champ texte. Le fil est associé à la leçon et à ses participants actuels.
+
+POST /lecons/{id}/signalements reçoit nature, gravite (FAIBLE, MOYENNE ou GRAVE) et description. Un signalement du moniteur est rattaché au véhicule de la séance. Le secrétariat voit toutes les demandes et l’administrateur voit les incidents véhicules. Les auteurs consultent leurs propres demandes via GET /signalements. Pour avancer, le responsable utilise POST /signalements/{id}/avancer?statutInitial=DECLARE puis la même route avec PRIS_EN_CHARGE. Le statut final est RESOLU. La déclaration d’incident et la mise hors service sont deux décisions distinctes.
+
+L’administrateur règle une échéance par POST /vehicules/{id}/echeances avec nature (VIDANGE, PNEUS, FREINS, CONTROLE_TECHNIQUE ou ASSURANCE) et dateLimite ou kmLimite. La première limite atteinte déclenche la maintenance. Un relevé du véhicule, une modification de limite et le traitement périodique déclenchent le contrôle. La remise en service via POST /vehicules/{id}/etat exige des échéances à jour. Le journal emploie l’auteur 0 pour la maintenance automatique.
+
+POST /admin/comptes/{id}/suspension et POST /admin/comptes/{id}/reactivation exigent le champ motif. Une suspension ferme les sessions. La réactivation impose une nouvelle connexion. Une inscription en attente d’activation ne peut pas être validée par cette route.
+
 ## Limites de l’intégration
 
 H2 et les collections Java du profil p1 servent aux tests locaux. L’intégration PostgreSQL, la persistance multi-instance, l’affichage Flutter, le push externe et la signature du compte rendu restent à raccorder. Les notifications locales se lisent via HTTP. La fenêtre de dérogation flash, le suivi GPS en approche et le rôle d’arbitrage définitif restent à trancher.

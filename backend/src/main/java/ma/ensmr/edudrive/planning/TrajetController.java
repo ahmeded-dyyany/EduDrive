@@ -25,9 +25,11 @@ import static ma.ensmr.edudrive.planning.Planning.*;
 @Transactional
 class TrajetController {
     private final Planning planning;
+    private final EntretienService entretien;
     private final Clock horloge;
 
-    TrajetController(Planning planning, Clock horloge, @Value("${edudrive.zone}") String zone) {
+    TrajetController(Planning planning, EntretienService entretien, Clock horloge, @Value("${edudrive.zone}") String zone) {
+        this.entretien = entretien;
         this.planning = planning;
         this.horloge = horloge.withZone(ZoneId.of(zone));
     }
@@ -104,6 +106,7 @@ class TrajetController {
             throw ErreurApi.conflit("RELEVE_INCOHERENT", "Vérifiez l’ordre et le kilométrage.", "kilometrage");
         }
         planning.relever(id,vehicule,new Releve(demande.depart(),demande.kilometrage(),demande.carburant()));
+        entretien.verifier(vehicule);
         return Map.of("distanceKm",demande.depart() ? 0 : demande.kilometrage()-precedents.getFirst().kilometrage());
     }
 
