@@ -45,6 +45,10 @@ class ComptesDemo implements Comptes {
         identitesGoogle.put(sujet, id);
     }
 
+    public java.util.List<Long> actifs(Compte.Role role) {
+        return comptes.values().stream().filter(c -> c.actif() && c.role()==role).map(Compte::id).sorted().toList();
+    }
+
     public Optional<Compte> parContact(String contact) {
         return Optional.ofNullable(comptes.get(contact));
     }

@@ -33,6 +33,12 @@ class ReservationController {
         return service.disponibles(Long.parseLong(jwt.getSubject()), date, moniteurId, type, dureeMinutes);
     }
 
+    @GetMapping("/creneaux/suggestions")
+    List<ReservationService.Suggestion> suggerer(@AuthenticationPrincipal Jwt jwt,
+            @RequestParam(required=false) Long moniteurId, @RequestParam(required=false) String lieu) {
+        return service.suggerer(Long.parseLong(jwt.getSubject()),moniteurId,lieu);
+    }
+
     @GetMapping("/moi/forfait")
     Planning.Forfait forfait(@AuthenticationPrincipal Jwt jwt) {
         return service.forfait(Long.parseLong(jwt.getSubject()));
@@ -44,6 +50,18 @@ class ReservationController {
         var resultat = service.reserver(Long.parseLong(jwt.getSubject()), demande);
         return ResponseEntity.status(resultat.nouvelle() ? HttpStatus.CREATED : HttpStatus.OK)
                 .body(resultat.confirmation());
+    }
+
+    @GetMapping("/lecons/{id}/annulation")
+    ReservationService.Annulation apercu(@AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
+        return service.apercu(Long.parseLong(jwt.getSubject()), id);
+    }
+
+    record Position(int position) {}
+
+    @PostMapping("/creneaux/{id}/attente")
+    Position attendre(@AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
+        return new Position(service.rejoindre(Long.parseLong(jwt.getSubject()), id));
     }
 
     @PostMapping("/lecons/{id}/annulation")

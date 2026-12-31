@@ -1,0 +1,80 @@
+# EduDrive · Planning, séances et examens
+
+## Rejouer une réservation
+
+Dans PowerShell, depuis `EduDrive/backend`, lancer `.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=p1"`. Sur le PC ouvrir [Swagger](http://127.0.0.1:8080/swagger-ui/index.html). Les comptes et la connexion figurent dans le [contrat P1](Contrat-P1.md). Pour chaque rôle, employer son propre jeton Bearer. Les données de ce profil sont temporaires.
+
+1. Avec eleve1, consulter `GET /creneaux?moniteurId=201&dureeMinutes=60`. Réserver par `POST /lecons` avec le JSON ci-dessous. Conserver l’identifiant retourné.
+2. Rejouer la demande identique. Le statut passe de 201 à 200 et le solde reste à 60 minutes. Une nouvelle intention exige un autre operationId.
+3. Avec eleve2, essayer le créneau 502 avec moniteur 202 et véhicule 301. Le conflit 409 doit conserver ses 120 minutes. Appeler `POST /creneaux/501/attente` sans corps.
+4. Avec eleve1, consulter `GET /lecons/{id}/annulation` pour simuler le remboursement puis appeler la même URL en POST pour confirmer. Le calcul est refait à la confirmation. À 24 h pile, la durée est entièrement restituée.
+5. Avec eleve2, consulter `GET /moi/notifications` puis réserver le 501. Une alerte de libération ne garantit pas une place. Le serveur refait tous les contrôles dans la transaction.
+
+```json
+{"creneauId":501,"moniteurId":201,"vehiculeId":301,"dureeMinutes":60,"operationId":"demo-a-01"}
+```
+
+## Règles du profil local
+
+- Les dates et heures métier sont celles de Casablanca. Les bornes de dates sont inclusives. Deux leçons contiguës sont permises. Un lieu nommé « Circuit » suivi d’un espace et d’un identifiant est traité comme une piste exclusive. L’agence est un point de rendez-vous partagé.
+- `GET /lecons` accepte date, debut, fin, moniteurId, vehiculeId, eleveId, statut et lieu. Les filtres se cumulent dans les limites du rôle connecté. La réponse inclut revision.
+- `GET /creneaux/suggestions` classe jusqu’à dix offres couvertes par le forfait. Les critères valent chacun un point pour cette démo. Le moniteur et le lieu préférés sont passés en paramètres moniteurId et lieu. Les autres critères sont le jour et l’heure habituels et un intervalle de sept jours maximum avec une autre leçon. La proximité utilise le nom du lieu.
+- L’attente donne une position d’arrivée. En cas de libération, l’ordre de traitement privilégie la prochaine date d’examen officiel puis l’ordre d’inscription. Le délai de deux jours reste en vigueur tant que X08 est ouvert.
+- Les rappels locaux consultent le planning confirmé chaque minute. Un rappel est mémorisé par leçon, horaire et seuil (8 h ou 1 h). En cas de redémarrage tardif du traitement, seul le seuil courant est retenu. Les alertes de solde et d’échéance utilisent les seuils de démo de 60 minutes et 7 jours. Une notification générale peut avoir leconId nul.
+
+## Ressources et indisponibilités
+
+| Appel | Utilisateur et contrat |
+|---|---|
+| POST /creneaux | Secrétaire. debut ISO local, dureeMinutes (30, 60 ou 90), moniteurId, vehiculeId, lieu et type. Les offres alternatives sont permises. Seule la confirmation occupe les ressources. |
+| GET /vehicules/disponibles | Secrétaire. Filtres categorie et boite. Pour vérifier une période, donner ensemble debut et dureeMinutes. |
+| POST /plages | Moniteur. debut, fin, disponible (booléen), motif. Retourne la plage et les identifiants des leçons touchées. |
+| GET /plages | Moniteur pour ses plages ou responsable paramétré pour toutes. |
+| POST /plages/{id}/decision | Corps `{"accepter":true}`. Pour tester S11, définir `$env:EDUDRIVE_VALIDEURPLAGES="SECRETAIRE"` avant le démarrage ou passer `--edudrive.valideur-plages=ADMINISTRATEUR` à Spring. Par défaut aucun arbitre. |
+| GET /lecons/{id}/remplacements | Secrétaire. Recherche les alternatives déjà publiées, de même durée, horaire, type, lieu, catégorie et boîte. |
+| POST /lecons/{id}/reaffectation | Secrétaire. initialId, creneauId et motif. L’identifiant initial protège contre un déplacement concurrent. Retourne le nouveau créneau. Aucun nouveau débit. |
+| POST /vehicules/{id}/etat | Administrateur pour DISPONIBLE, MAINTENANCE, HORS_SERVICE. Un moniteur affecté peut déclarer HORS_SERVICE. Fournir etat et motif. Renvoie les leçons futures concernées. |
+| GET /journal | Administrateur. page à partir de 0 et taille de 1 à 100. Journal des actions métier instrumentées. |
+
+Une plage de disponibilité validée délimite les horaires du jour concerné. Un congé validé prime sur ces horaires. Les leçons existantes restent à réaffecter. Pour tester, avant la première réservation, publier un autre créneau à l’heure de 501 avec moniteur 202, véhicule 301, type Circuit et lieu Circuit A. Après réservation du 501, soumettre puis valider une absence de 201 et utiliser la route de remplacement.
+
+## Séance 700
+
+Les routes de ce tableau utilisent le préfixe `/lecons/700`. Le moniteur est moniteur2, l’élève eleve3. Démarrer par POST /demarrage et terminer par POST /fin.
+
+| Appel | Comportement |
+|---|---|
+| POST /qr puis POST /presence | L’élève génère le code pendant la séance. Le moniteur transmet le champ code. Durée 2 minutes, confirmation unique. Le client encode la valeur dans le QR. |
+| POST /consentement | L’élève transmet actif. L’activation exige une séance en cours. La révocation empêche les envois et la lecture. |
+| POST /positions puis GET /trajet | Le moniteur transmet latitude et longitude pendant la séance. Les participants autorisés lisent les points ordonnés et distanceMetres. |
+| POST /releves | Le moniteur envoie depart, kilometrage et carburant (0 à 100) au départ puis à l’arrivée avant la fin. |
+| POST /avis | Après la fin, l’élève note seance et moniteur de 1 à 5 et peut joindre commentaire. |
+| POST et GET /note-privee | Le moniteur saisit texte après la fin. Lecture réservée à ce moniteur et à l’administrateur. |
+| POST /examen-blanc | Moniteur. fautes (nombre de fautes éliminatoires), observations et reussi. Une faute éliminatoire interdit un succès. |
+| POST /synchronisation | Moniteur. Envoyer les actions dans l’ordre, une requête par action. Conserver operationId, revision et contenu à l’identique pour une reprise. |
+
+Exemple hors ligne, en utilisant l’heure réelle de saisie et la révision reçue sur GET /lecons.
+
+```json
+{"operationId":"mobile-1","revision":0,"action":"DEMARRAGE","dateLocale":"2027-01-01T10:00:00"}
+```
+
+Utiliser ensuite FIN avec une nouvelle clé et la révision retournée, puis EVALUATION avec evaluation contenant competence, niveau et commentaire. En cas de 409 REVISION_OBSOLETE, recharger la séance et examiner le conflit. Une répétition strictement identique renvoie la révision enregistrée pour cette action.
+
+Le titulaire consulte GET /moi/historique, /moi/conduite et /moi/preparation. Le moniteur consulte GET /moniteur/eleves. GET /eleves/{id}/progression conserve les évaluations et traite 0 comme non abordé. Deux derniers niveaux abordés de 1 ou 2 signalent une difficulté récurrente. GET /eleves/{id}/livret.pdf accepte leconId pour limiter le document à une séance terminée. L’administrateur exporte GET /statistiques/export.csv avec debut et fin.
+
+## QCM et examen officiel
+
+L’administrateur ajoute une question par POST /admin/qcm/questions. La banque du profil p1 démarre vide.
+
+```json
+{"theme":"signalisation","difficulte":1,"enonce":"Quelle est la forme du panneau STOP ?","choix":["Triangle","Octogone"],"solution":1,"explication":"Le panneau STOP est octogonal."}
+```
+
+Les indices commencent à zéro. POST /admin/qcm/parametres reçoit seuil et secondesParQuestion (80 et 60 initialement). POST /qcm reçoit mode (EXAMEN, ERREURS ou THEMES_FAIBLES), nombre, et éventuellement theme et difficulte. La sélection contient au plus le nombre demandé. GET /qcm/courant reprend une tentative. POST /qcm/{id}/correction reçoit par exemple `{"reponses":{"1":1}}`. Une réponse omise est fausse. GET /qcm/historique et /qcm/themes sont personnels.
+
+POST /admin/preparation règle competences, heures, regularite, examens (poids initiaux 40, 25, 10, 25), seuil (80) et objectifMinutes (1200). Le calcul combine moyenne des niveaux abordés sur 4, minutes réelles plafonnées à l’objectif, série de semaines sur 4 et moyenne des examens blancs. Les exercices de révision sont exclus. Ces paramètres de démonstration sont à valider. Le secrétariat consulte GET /candidats et GET /examens, crée une session par POST /examens avec debut, lieu et capacite, puis appelle POST /examens/{id}/candidats/{eleve}. Après le début, POST /examens/{id}/candidats/{eleve}/resultat reçoit admis (booléen).
+
+## Limites de l’intégration
+
+H2 et les collections Java du profil p1 servent aux tests locaux. L’intégration PostgreSQL, la persistance multi-instance, l’affichage Flutter, le push externe et la signature du compte rendu restent à raccorder. Les notifications locales se lisent via HTTP. La fenêtre de dérogation flash, le suivi GPS en approche et le rôle d’arbitrage définitif restent à trancher.

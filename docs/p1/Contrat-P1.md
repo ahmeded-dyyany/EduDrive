@@ -61,6 +61,8 @@ Dans une fenêtre de cinq minutes, le profil local accepte par contact trois dem
 
 ## P2 · Réserver et lire le planning
 
+La [fiche planning et examens](Planning-P1.md) complète ce contrat pour la publication, les congés, la réaffectation, la synchronisation, les évaluations, le suivi GPS et les examens.
+
 `GET /creneaux` accepte les filtres facultatifs `date`, `moniteurId`, `type` et `dureeMinutes`. Les horaires sont exprimés selon l’heure locale de l’école, zone `Africa/Casablanca`. Pour les dates, utiliser `yyyy-MM-dd`. Les exemples datés sont illustratifs. Les créneaux 501 et 502 sont générés à J+3.
 
 ```json
@@ -172,6 +174,6 @@ Les interfaces [Comptes](../../backend/src/main/java/ma/ensmr/edudrive/auth/Comp
 
 ## Limites de cette première version
 
-Les comptes et les sessions de démonstration sont en mémoire. Le profil local utilise une clé JWT éphémère, un secret TOTP préconfiguré et un verrou global H2. Les créneaux proposés sont fixes. Le délai de deux jours est calculé à partir de l’heure locale de l’école et la durée vient du créneau enregistré.
+Les comptes et les sessions de démonstration sont en mémoire. Le profil local utilise une clé JWT éphémère, un secret TOTP préconfiguré et un verrou global H2. Le secrétariat peut compléter les créneaux initiaux. Le délai de deux jours est calculé à partir de l’heure locale de l’école et la durée vient du créneau enregistré.
 
-Les notifications sont consultables par requête HTTP. Restent à intégrer les SMS réels, le push, le temps réel, les rôles dynamiques, l’enrôlement TOTP individuel, les examens, les documents et les autres modules de la fiche P1.
+Les notifications sont consultables par requête HTTP. Restent notamment à intégrer les SMS réels, le push, la diffusion temps réel, les rôles dynamiques, l’enrôlement TOTP individuel et le stockage durable des documents.

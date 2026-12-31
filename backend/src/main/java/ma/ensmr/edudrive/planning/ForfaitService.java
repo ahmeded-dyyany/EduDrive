@@ -58,6 +58,7 @@ class ForfaitService {
             throw ErreurApi.refus("DATE_INVALIDE", "La nouvelle échéance doit prolonger le forfait.", "finValidite");
         }
         planning.prolonger(eleve, fin);
+        planning.tracer(secretaire, "PROLONGATION", eleve, fin + " " + motif);
         planning.ajuster(eleve, 0, "PROLONGATION", secretaire, ancien.finValidite() + " → " + fin + " — " + motif);
         return reservations.forfait(eleve);
     }
@@ -70,6 +71,7 @@ class ForfaitService {
             throw ErreurApi.refus("AJUSTEMENT_INVALIDE", "Vérifiez la variation et le solde.", "minutes");
         }
         planning.ajuster(eleve, minutes, "AJUSTEMENT", secretaire, motif);
+        planning.tracer(secretaire, "AJUSTEMENT", eleve, minutes + " " + motif);
         return reservations.forfait(eleve);
     }
 
@@ -86,6 +88,7 @@ class ForfaitService {
         }
         var decision = new Derogation(eleve, operationId, creneauId, manque, secretaire, motif);
         planning.autoriser(decision);
+        planning.tracer(secretaire, "DEROGATION", eleve, manque + " " + motif);
         return decision;
     }
 }
