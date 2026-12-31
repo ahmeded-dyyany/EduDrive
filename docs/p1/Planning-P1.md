@@ -14,6 +14,32 @@ Dans PowerShell, depuis `EduDrive/backend`, lancer `.\mvnw.cmd spring-boot:run "
 {"creneauId":501,"moniteurId":201,"vehiculeId":301,"dureeMinutes":60,"operationId":"demo-a-01"}
 ```
 
+## Expliquer la transaction à l’oral
+
+```mermaid
+sequenceDiagram
+    actor E as Élève
+    participant C as ReservationController
+    participant S as ReservationService
+    participant P as PlanningH2
+    E->>C: POST /lecons avec operationId
+    C->>S: reserver(identité du JWT, demande)
+    S->>P: Verrouiller et relire le créneau et l’opération
+    alt Même demande déjà confirmée
+        S-->>C: Confirmation existante et solde courant
+        C-->>E: 200 sans nouveau débit
+    else Ressource déjà occupée
+        S-->>C: Conflit et annulation de la transaction
+        C-->>E: 409 sans débit
+    else Créneau libre et forfait suffisant
+        S->>P: Confirmer, débiter, retirer de la liste et journaliser
+        S-->>C: Transaction validée
+        C-->>E: 201 et solde restant
+    end
+```
+
+Le contrôleur transforme la requête en objet Java. Le service vérifie les règles dans une seule transaction. L’interface `Planning` sépare ces règles de l’accès aux données effectué ici par `PlanningH2`. Si le débit échoue, la création de la leçon est annulée aussi. Le verrou protège les demandes concurrentes, tandis que la clé `operationId` permet de réessayer après une coupure réseau.
+
 ## Règles du profil local
 
 - Les dates et heures métier sont celles de Casablanca. Les bornes de dates sont inclusives. Deux leçons contiguës sont permises. Un lieu nommé « Circuit » suivi d’un espace et d’un identifiant est traité comme une piste exclusive. L’agence est un point de rendez-vous partagé.
@@ -36,7 +62,14 @@ Dans PowerShell, depuis `EduDrive/backend`, lancer `.\mvnw.cmd spring-boot:run "
 | POST /vehicules/{id}/etat | Administrateur pour DISPONIBLE, MAINTENANCE, HORS_SERVICE. Un moniteur affecté peut déclarer HORS_SERVICE. Fournir etat et motif. Renvoie les leçons futures concernées. |
 | GET /journal | Administrateur. page à partir de 0 et taille de 1 à 100. Journal des actions métier instrumentées. |
 
-Une plage de disponibilité validée délimite les horaires du jour concerné. Un congé validé prime sur ces horaires. Les leçons existantes restent à réaffecter. Pour tester, avant la première réservation, publier un autre créneau à l’heure de 501 avec moniteur 202, véhicule 301, type Circuit et lieu Circuit A. Après réservation du 501, soumettre puis valider une absence de 201 et utiliser la route de remplacement.
+Une plage de disponibilité validée délimite les horaires du jour concerné. Un congé validé prime sur ces horaires. Les leçons existantes restent à réaffecter.
+
+### Remplacer un moniteur après réservation
+
+1. Activer la validation des plages pour le secrétariat au démarrage. Réserver le créneau 501 et conserver l’identifiant de la leçon.
+2. Comme secrétaire, appeler `POST /creneaux?remplacementDe={idLecon}` avec le début exact de 501, 60 minutes, le moniteur 202, le véhicule 301, le type Circuit et le lieu Circuit A. Sans ce paramètre, le véhicule réservé provoque un conflit 409. Conserver le nouvel identifiant de créneau.
+3. Faire déclarer une absence au moniteur 201 puis la valider. Consulter `GET /lecons/{idLecon}/remplacements`.
+4. Appeler `POST /lecons/{idLecon}/reaffectation` avec `initialId` égal à 501, le nouveau `creneauId` et le motif. Vérifier que la même leçon indique le moniteur 202 et que le forfait conserve 60 minutes.
 
 ## Séance 700
 
@@ -84,6 +117,12 @@ POST /lecons/{id}/signalements reçoit nature, gravite (FAIBLE, MOYENNE ou GRAVE
 L’administrateur règle une échéance par POST /vehicules/{id}/echeances avec nature (VIDANGE, PNEUS, FREINS, CONTROLE_TECHNIQUE ou ASSURANCE) et dateLimite ou kmLimite. La première limite atteinte déclenche la maintenance. Un relevé du véhicule, une modification de limite et le traitement périodique déclenchent le contrôle. La remise en service via POST /vehicules/{id}/etat exige des échéances à jour. Le journal emploie l’auteur 0 pour la maintenance automatique.
 
 POST /admin/comptes/{id}/suspension et POST /admin/comptes/{id}/reactivation exigent le champ motif. Une suspension ferme les sessions. La réactivation impose une nouvelle connexion. Une inscription en attente d’activation ne peut pas être validée par cette route.
+
+## Vérifications locales
+
+Depuis `backend`, exécuter `.\mvnw.cmd clean test`. Résultat sur cette version avec Java 21 et H2, 37 tests réussis sans échec ni test ignoré. Le test de retour arrière provoque volontairement une erreur SQL `TEST_DEBIT` pour vérifier qu’aucune réservation incomplète ne subsiste.
+
+Sur un démarrage neuf du profil p1, rejouer la [collection Postman](../../backend/EduDrive-P1.postman_collection.json) dans l’ordre. Le rejeu HTTP local de la collection a validé 54 requêtes et 70 assertions. Redémarrer le profil avant de passer à la démonstration manuelle pour retrouver les soldes initiaux.
 
 ## Limites de l’intégration
 

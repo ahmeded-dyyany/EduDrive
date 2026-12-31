@@ -309,9 +309,11 @@ class P1ApiTest {
         var offre = Map.of("debut",debut.toString(),"type","Circuit","lieu","Circuit A","moniteurId",202,
                 "vehiculeId",301,"dureeMinutes",60);
         post("/creneaux",eleve,offre,403);
-        long cible = post("/creneaux",secretaire,offre,201).path("id").asLong();
-        post("/creneaux",secretaire,offre,409);
         long id = post("/lecons",eleve,premiere(),201).path("id").asLong();
+        post("/creneaux",secretaire,offre,409);
+        String remplacement = "/creneaux?remplacementDe="+id;
+        long cible = post(remplacement,secretaire,offre,201).path("id").asLong();
+        post(remplacement,secretaire,offre,409);
         var plage = post("/plages",moniteur,Map.of("debut",debut.toString(),"fin",debut.plusHours(2).toString(),
                 "disponible",false,"motif","Congé"),201);
         assertThat(plage.path("lecons").get(0).asLong()).isEqualTo(id);

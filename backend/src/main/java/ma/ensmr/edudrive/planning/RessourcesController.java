@@ -54,7 +54,8 @@ class RessourcesController {
     @PostMapping("/creneaux")
     @Transactional
     @ResponseStatus(HttpStatus.CREATED)
-    Creneau publier(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody Ouverture d) {
+    Creneau publier(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody Ouverture d,
+                    @RequestParam(required=false) Long remplacementDe) {
         planning.verrouiller();
         var c = new Creneau(0, d.debut(), d.dureeMinutes(), d.type().strip(), d.moniteurId(),
                 d.vehiculeId(), d.lieu().strip(), true);
@@ -66,7 +67,12 @@ class RessourcesController {
                 || planning.vehiculesDisponibles().stream().noneMatch(v -> v.id() == c.vehiculeId())) {
             throw ErreurApi.conflit("RESSOURCE_INDISPONIBLE", "Vérifiez le moniteur et le véhicule.", null);
         }
-        var conflit = reservations.conflit(c, -1, planning.lecons());
+        Lecon initiale = remplacementDe == null ? null : aDeplacer(remplacementDe);
+        if (initiale != null && !compatible(initiale.creneau(), c)) {
+            throw ErreurApi.refus("REMPLACEMENT_INCOMPATIBLE", "Conservez les paramètres de la leçon.", "remplacementDe");
+        }
+        var autres = planning.lecons().stream().filter(l -> initiale == null || l.id()!=initiale.id()).toList();
+        var conflit = reservations.conflit(c, initiale == null ? -1 : initiale.eleveId(), autres);
         if (conflit != null) throw conflit;
         if (planning.creneaux().stream().anyMatch(p -> p.debut().equals(c.debut()) && p.moniteurId() == c.moniteurId()
                 && p.vehiculeId() == c.vehiculeId() && p.dureeMinutes() == c.dureeMinutes()
@@ -181,9 +187,12 @@ class RessourcesController {
     private boolean compatible(Creneau c, Creneau autre) {
         var avant = vehicule(c.vehiculeId());
         var apres = vehicule(autre.vehiculeId());
+        return memeSeance(c, autre) && avant.categorie().equals(apres.categorie()) && avant.boite().equals(apres.boite());
+    }
+
+    private boolean memeSeance(Creneau c, Creneau autre) {
         return c.id() != autre.id() && c.debut().equals(autre.debut()) && c.dureeMinutes() == autre.dureeMinutes()
-                && c.type().equalsIgnoreCase(autre.type()) && c.lieu().equalsIgnoreCase(autre.lieu())
-                && avant.categorie().equals(apres.categorie()) && avant.boite().equals(apres.boite());
+                && c.type().equalsIgnoreCase(autre.type()) && c.lieu().equalsIgnoreCase(autre.lieu());
     }
 
     @GetMapping("/lecons/{id}/remplacements")
@@ -191,8 +200,13 @@ class RessourcesController {
         var l = aDeplacer(id);
         var autres = planning.lecons().stream().filter(a -> a.id() != id).toList();
         var plages = planning.plages();
+        var parc = planning.parc();
+        var avant = vehicule(l.creneau().vehiculeId());
+        var compatibles = parc.stream().filter(v -> avant.categorie().equals(v.categorie())
+                && avant.boite().equals(v.boite())).map(Vehicule::id).collect(java.util.stream.Collectors.toSet());
         return planning.creneaux().stream().filter(Creneau::disponible)
-                .filter(c -> compatible(l.creneau(), c) && reservations.moniteurDisponible(c, plages))
+                .filter(c -> memeSeance(l.creneau(), c) && compatibles.contains(c.vehiculeId()))
+                .filter(c -> reservations.moniteurDisponible(c, plages))
                 .filter(c -> reservations.conflit(c, l.eleveId(), autres) == null).toList();
     }
 
