@@ -2,7 +2,7 @@
 
 ## Vérifications de la version
 
-La suite Maven a exécuté 73 tests, dont 34 avec PostgreSQL 16, sans échec ni test ignoré. Les scénarios incluent la concurrence, le contrôle des rôles, les pièces administratives, le bilan signé, la file push, les statistiques et l’actualisation du planning. Les tests de contrat Flutter et la collection Postman se jouent sur une base PostgreSQL d’essai. Le profil `livraison` a également été démarré deux fois sur une base isolée avec les mêmes clés de test. Le jeton d’accès et le QCM en cours ont été réutilisés après le redémarrage.
+La suite Maven a exécuté 74 tests, dont 35 avec PostgreSQL 16, sans échec ni test ignoré. Les scénarios incluent la concurrence, le contrôle des rôles, les pièces administratives, le bilan signé, la file push, les statistiques et l’actualisation du planning. Les quatre tests de contrat Flutter et les 71 assertions de la collection Postman sur 54 requêtes ont réussi sur PostgreSQL d’essai. Le profil `livraison` a également été démarré deux fois sur une base isolée avec les mêmes clés de test. Le jeton d’accès et le QCM en cours ont été réutilisés après le redémarrage.
 
 ## Exécution avec PostgreSQL
 
@@ -65,6 +65,12 @@ Le rôle `SECRETAIRE` reçoit une liste de catégories vide. Pour un nouveau mod
 - `GET /moi/notifications` donne le champ `lue`. `POST /moi/notifications/{id}/lecture` marque la notification comme lue. `GET /moi/preferences` et `PUT /moi/preferences` avec `{"push":false}` gèrent l’envoi push. Les notifications restent accessibles dans l’application.
 - `PUT /admin/meteo` reçoit les coordonnées de l’école, par exemple `{"latitude":33.5,"longitude":-7.6}`. Une fois configuré, le serveur consulte [Open-Meteo](https://open-meteo.com/en/docs) toutes les 30 minutes. Les leçons des 24 prochaines heures sont vérifiées. Les codes d’orage et le brouillard avec visibilité inférieure à 200 mètres déclenchent une alerte pour les deux participants. Le seuil est une décision de projet. Le secrétaire peut appliquer l’annulation exceptionnelle pour météo. Les positions des élèves restent dans EduDrive.
 
+## Validation et relances
+
+Le rôle administrateur peut consulter `GET /admin/permissions/secretariat` et modifier un droit avec `PUT /admin/permissions/secretariat/{droit}` et le corps `{"actif":false}`. Les droits `AJUSTER_HEURES`, `DEROGATION`, `ANNONCE`, `ARBITRAGE` et `ANNULATION_EXCEPTIONNELLE` sont initialement accordés au secrétariat. Une révocation prend effet dès la prochaine requête, même pour un jeton existant. Les autres accès restent définis par rôle.
+
+Le serveur vérifie chaque heure les alertes de dossier incomplet et de solde épuisé. Après le délai `EDUDRIVE_RELANCE_HEURES` (24 heures par défaut), il vérifie à nouveau le dossier et le solde avant l’envoi d’un courriel. Une même alerte ne déclenche qu’une relance après livraison acceptée par le serveur SMTP.
+
 ## Limites à traiter avec l’équipe
 
-Le profil de livraison accepte l’activation par e-mail ou, avec Twilio configuré, par SMS. Le flux SSE et les notifications internes couvrent une application connectée. Les permissions dynamiques, l’enrôlement TOTP individuel et l’escalade des relances par e-mail restent à compléter. Les codes de vérification et les défis TOTP sont temporaires. Les règles de conservation et le traitement des demandes de suppression doivent être arrêtés avant toute suppression effective. Le profil a été vérifié sur une base isolée avec des clés de test. La réception des courriels, des SMS et des push, l’authentification Google et la connexion sur le réseau de l’école nécessitent les paramètres réels du groupe. Les tests météo utilisent des réponses locales. Une demande de suppression reste en attente de traitement administratif.
+Le profil de livraison accepte l’activation par e-mail ou, avec Twilio configuré, par SMS. Le flux SSE et les notifications internes couvrent une application connectée. Le TOTP utilise un secret externe commun aux administrateurs. L’enrôlement individuel reste à compléter. Les codes de vérification et les défis TOTP sont temporaires. Les règles de conservation et le traitement des demandes de suppression doivent être arrêtés avant toute suppression effective. Le profil a été vérifié sur une base isolée avec des clés de test. La réception des courriels, des SMS et des push, l’authentification Google et la connexion sur le réseau de l’école nécessitent les paramètres réels du groupe. Les tests météo utilisent des réponses locales. Une demande de suppression reste en attente de traitement administratif.

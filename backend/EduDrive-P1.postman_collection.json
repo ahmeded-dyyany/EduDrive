@@ -958,7 +958,7 @@
       ]
     },
     {
-      "name": "E27 · Consulter la notification",
+      "name": "E27 · Consulter les notifications du report",
       "request": {
         "method": "GET",
         "header": [],
@@ -981,7 +981,8 @@
             "type": "text/javascript",
             "exec": [
               "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-              "pm.test('Une notification', () => pm.expect(pm.response.json()).to.have.lengthOf(1));"
+              "pm.test('Demande en attente', () => pm.expect(pm.response.json().some(n => n.message.includes('en attente de décision'))).to.eql(true));",
+              "pm.test('Report accepté', () => pm.expect(pm.response.json().some(n => n.message.startsWith('Leçon reportée'))).to.eql(true));"
             ]
           }
         }

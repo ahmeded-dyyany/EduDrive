@@ -31,7 +31,8 @@ import static org.assertj.core.api.Assertions.*;
 @Testcontainers(disabledWithoutDocker = true)
 @ActiveProfiles("postgres")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"edudrive.valideur-plages=SECRETAIRE", "edudrive.demarrage-rappels=3600000", "edudrive.totp-secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"})
+        properties = {"edudrive.valideur-plages=SECRETAIRE", "edudrive.demarrage-rappels=3600000", "edudrive.totp-secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",
+                "edudrive.smtp=true", "edudrive.expediteur=ecole@demo.test"})
 class PostgresTest {
     @Container
     static final PostgreSQLContainer base = new PostgreSQLContainer("postgres:16-alpine");
@@ -49,6 +50,8 @@ class PostgresTest {
     @LocalServerPort int port;
     @Autowired JdbcTemplate jdbc;
     @Autowired Planning planning;
+    @Autowired ma.ensmr.edudrive.planning.Relances relances;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean org.springframework.mail.javamail.JavaMailSender mail;
     @Autowired org.springframework.transaction.support.TransactionTemplate transaction;
     @Autowired ObjectMapper json;
     RestClient client;
@@ -754,6 +757,16 @@ class PostgresTest {
         assertThat(stats.path("bilan").path("minutesReservees").asInt()).isEqualTo(60);
         assertThat(stats.path("bilan").path("lecons").asInt()).isOne();
         assertThat(lire(admin,"/admin/qcm/questions").size()).isGreaterThanOrEqualTo(2);
+        var droit = "/admin/permissions/secretariat/ANNONCE";
+        String secretariat = connexion("secretaire");
+        var annonce = Map.of("destinataires",List.of(101),"message","Test");
+        try {
+            client.put().uri(droit).headers(h -> h.setBearerAuth(admin)).body(Map.of("actif",false)).retrieve().toBodilessEntity();
+            assertThat(post(secretariat,"/annonces",annonce).statut()).isEqualTo(403);
+        } finally {
+            client.put().uri(droit).headers(h -> h.setBearerAuth(admin)).body(Map.of("actif",true)).retrieve().toBodilessEntity();
+        }
+        assertThat(post(secretariat,"/annonces",annonce).statut()).isEqualTo(204);
         var meteo = Map.of("latitude",33.5,"longitude",-7.6);
         assertThat(client.put().uri("/admin/meteo").headers(h -> h.setBearerAuth(admin)).body(meteo)
                 .retrieve().body(JsonNode.class).path("latitude").asDouble()).isEqualTo(33.5);
@@ -813,6 +826,19 @@ class PostgresTest {
             jdbc.update("delete from preference where utilisateur_id=101");
             client.delete().uri("/moi/appareils/"+id).headers(h -> h.setBearerAuth(jeton)).retrieve().toBodilessEntity();
         }
+    }
+
+    @Test
+    void relanceSansDoublonEtVerificationDuDossier() {
+        planning.alerter(101,"DOSSIER-IDENTITE-0-MANQUANTE","Dossier incomplet");
+        planning.alerter(102,"SOLDE","Forfait");
+        jdbc.update("update alerte set cree_le=now()-interval '2 days'");
+        relances.envoyer();
+        relances.envoyer();
+        var envoi = org.mockito.ArgumentCaptor.forClass(org.springframework.mail.SimpleMailMessage.class);
+        org.mockito.Mockito.verify(mail).send(envoi.capture());
+        assertThat(envoi.getValue().getTo()).containsExactly("eleve1@demo.test");
+        assertThat(envoi.getValue().getText()).contains("dossier").doesNotContain("forfait");
     }
 
     @Test

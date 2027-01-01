@@ -24,6 +24,23 @@ import java.time.Clock;
 @Configuration
 @SecurityScheme(name = "bearerAuth", type = SecuritySchemeType.HTTP, scheme = "bearer", bearerFormat = "JWT")
 class ConfigurationSecurite {
+    private final java.util.Optional<DroitsSecretariat> droits;
+
+    ConfigurationSecurite(java.util.Optional<DroitsSecretariat> droits) {
+        this.droits = droits;
+    }
+
+    private org.springframework.security.authorization.AuthorizationManager<org.springframework.security.web.access.intercept.RequestAuthorizationContext>
+            secretaire(DroitsSecretariat.Droit droit) {
+        return (authentication, contexte) -> {
+            var principal = authentication.get();
+            boolean autorise = principal != null && principal.getAuthorities().stream()
+                    .anyMatch(a -> a.getAuthority().equals("ROLE_SECRETAIRE"));
+            return new org.springframework.security.authorization.AuthorizationDecision(autorise
+                    && droits.map(d -> d.autorise(droit)).orElse(true));
+        };
+    }
+
     @Bean
     Clock horloge() {
         return Clock.systemUTC();
@@ -80,7 +97,8 @@ class ConfigurationSecurite {
                         .requestMatchers("/qcm","/qcm/**").hasRole("ELEVE")
                         .requestMatchers(HttpMethod.GET,"/eleves/*/livret.pdf").hasAnyRole("ELEVE","MONITEUR")
                         .requestMatchers(HttpMethod.GET,"/statistiques/export.csv").hasRole("ADMINISTRATEUR")
-                        .requestMatchers(HttpMethod.POST,"/annonces").hasRole("SECRETAIRE")
+                        .requestMatchers("/admin/permissions/secretariat", "/admin/permissions/secretariat/*").hasRole("ADMINISTRATEUR")
+                        .requestMatchers(HttpMethod.POST,"/annonces").access(secretaire(DroitsSecretariat.Droit.ANNONCE))
                         .requestMatchers("/lecons/*/messages").hasAnyRole("ELEVE","MONITEUR","SECRETAIRE")
                         .requestMatchers(HttpMethod.POST,"/lecons/*/signalements").hasAnyRole("ELEVE","MONITEUR")
                         .requestMatchers(HttpMethod.GET,"/signalements","/moi/notifications").authenticated()
@@ -104,11 +122,12 @@ class ConfigurationSecurite {
                         .requestMatchers(HttpMethod.POST, "/lecons/*/report").hasRole("ELEVE")
                         .requestMatchers(HttpMethod.GET, "/modifications", "/modifications/*")
                                 .hasAnyRole("ELEVE", "MONITEUR", "SECRETAIRE")
-                        .requestMatchers(HttpMethod.POST, "/modifications/*/decision", "/eleves/*/forfait",
-                                "/eleves/*/forfait/ajustements", "/eleves/*/forfait/prolongation",
-                                "/eleves/*/derogations").hasRole("SECRETAIRE")
+                        .requestMatchers(HttpMethod.POST, "/modifications/*/decision").access(secretaire(DroitsSecretariat.Droit.ARBITRAGE))
+                        .requestMatchers(HttpMethod.POST, "/eleves/*/forfait/ajustements").access(secretaire(DroitsSecretariat.Droit.AJUSTER_HEURES))
+                        .requestMatchers(HttpMethod.POST, "/eleves/*/derogations").access(secretaire(DroitsSecretariat.Droit.DEROGATION))
+                        .requestMatchers(HttpMethod.POST, "/eleves/*/forfait","/eleves/*/forfait/prolongation").hasRole("SECRETAIRE")
                         .requestMatchers(HttpMethod.GET, "/forfaits/modeles").hasRole("SECRETAIRE")
-                        .requestMatchers(HttpMethod.POST, "/lecons/*/annulation-exceptionnelle").hasRole("SECRETAIRE")
+                        .requestMatchers(HttpMethod.POST, "/lecons/*/annulation-exceptionnelle").access(secretaire(DroitsSecretariat.Droit.ANNULATION_EXCEPTIONNELLE))
                         .requestMatchers("/moi", "/auth/deconnexion").authenticated()
                         .requestMatchers("/moi/appareils", "/moi/appareils/**", "/moi/preferences", "/moi/notifications/*/lecture").authenticated()
                         .requestMatchers(HttpMethod.GET, "/moi/flux").authenticated()

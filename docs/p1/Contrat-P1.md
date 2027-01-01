@@ -178,4 +178,4 @@ Les interfaces [Comptes](../../backend/src/main/java/ma/ensmr/edudrive/auth/Comp
 
 Les comptes et les sessions de démonstration sont en mémoire. Le profil local utilise une clé JWT éphémère, un secret TOTP préconfiguré et un verrou global H2. Le secrétariat peut compléter les créneaux initiaux. Le délai de deux jours est calculé à partir de l’heure locale de l’école et la durée vient du créneau enregistré.
 
-Le profil PostgreSQL ajoute le flux SSE et le stockage des pièces et des bilans signés. Les SMS et le push utilisent des fournisseurs configurables. Les rôles dynamiques et l’enrôlement TOTP individuel restent à intégrer.
+Le profil PostgreSQL ajoute le flux SSE et le stockage des pièces et des bilans signés. Les SMS et le push utilisent des fournisseurs configurables. Cinq permissions du secrétariat sont configurables. L’enrôlement TOTP individuel reste à intégrer.
