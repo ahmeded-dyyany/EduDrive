@@ -44,6 +44,7 @@ class ModificationService {
         if (direct && role == Role.ELEVE && !lecon.creneau().debut().isBefore(maintenant.plusHours(24))) {
             return appliquer(demande, lecon, "Report direct", null);
         }
+        notifier(lecon, "Demande de modification " + id + " en attente de décision.");
         return demande;
     }
 
@@ -85,6 +86,10 @@ class ModificationService {
         Creneau cible = verifierCible(lecon, demande.cibleId());
         int variation = lecon.creneau().dureeMinutes() - cible.dureeMinutes();
         planning.reporter(lecon.id(), cible.id());
+        planning.retirer(lecon.eleveId(), cible.id());
+        reservations.prevenirAttente(lecon);
+        planning.tracer(decideur == null ? demande.auteurId() : decideur, "REPORT", lecon.id(),
+                lecon.creneau().id() + " vers " + cible.id());
         if (variation != 0) {
             planning.mouvement(lecon.eleveId(), lecon.id(), "REPORT_" + demande.id(), variation);
         }

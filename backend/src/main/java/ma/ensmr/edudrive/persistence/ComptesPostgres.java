@@ -19,6 +19,10 @@ import java.util.Optional;
 @Profile("postgres")
 interface Utilisateurs extends JpaRepository<Utilisateur, Long> {
     Optional<Utilisateur> findByContact(String contact);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select u from Utilisateur u where u.id=:id")
+    Optional<Utilisateur> verrouiller(long id);
 }
 
 @Repository
@@ -33,6 +37,7 @@ class ComptesPostgres implements Comptes {
     }
 
     @Bean
+    @Profile("!livraison")
     ApplicationRunner initialiserDemo(PasswordEncoder encoder,
             @Value("${EDUDRIVE_DEMO_PASSWORD:}") String motDePasse) {
         return args -> {
@@ -41,6 +46,27 @@ class ComptesPostgres implements Comptes {
                         .param(encoder.encode(motDePasse)).update();
             }
         };
+    }
+
+    public java.util.List<Long> actifs(Compte.Role role) {
+        return jdbc.sql("SELECT id FROM utilisateur WHERE actif AND role = ? ORDER BY id")
+                .param(role.name()).query(Long.class).list();
+    }
+
+    public Optional<Compte> parGoogle(String sujet) {
+        return jdbc.sql("SELECT utilisateur_id FROM identite_externe WHERE fournisseur = 'GOOGLE' AND sujet = ?")
+                .param(sujet).query(Long.class).optional().flatMap(this::parId);
+    }
+
+    @Transactional
+    public void lierGoogle(long id, String sujet) {
+        int insere = jdbc.sql("""
+                INSERT INTO identite_externe (utilisateur_id, fournisseur, sujet)
+                VALUES (?, 'GOOGLE', ?) ON CONFLICT DO NOTHING
+                """).params(id, sujet).update();
+        if (insere == 0 && parGoogle(sujet).filter(c -> c.id() == id).isEmpty()) {
+            throw ErreurApi.conflit("GOOGLE_DEJA_LIE", "Une liaison Google existe déjà.", null);
+        }
     }
 
     public Optional<Compte> parContact(String contact) {
@@ -70,9 +96,32 @@ class ComptesPostgres implements Comptes {
         return u.compte();
     }
 
+    private Utilisateur verrouiller(long id) {
+        ContexteAudit.transmettre(jdbc);
+        return utilisateurs.verrouiller(id).orElseThrow(() -> ErreurApi.introuvable("id"));
+    }
+
     @Transactional
     public void activer(long id) {
-        utilisateurs.findById(id).orElseThrow().actif = true;
+        var utilisateur = verrouiller(id);
+        if (utilisateur.suspendu) throw ErreurApi.interdit();
+        utilisateur.actif = true;
+    }
+
+    @Transactional
+    public void suspendre(long id) {
+        var utilisateur = verrouiller(id);
+        if (!utilisateur.actif) throw ErreurApi.conflit("COMPTE_INACTIF", "Ce compte est déjà inactif.", "id");
+        utilisateur.actif = false;
+        utilisateur.suspendu = true;
+    }
+
+    @Transactional
+    public void reactiver(long id) {
+        var utilisateur = verrouiller(id);
+        if (!utilisateur.suspendu) throw ErreurApi.conflit("COMPTE_NON_SUSPENDU", "Ce compte n’est pas suspendu.", "id");
+        utilisateur.actif = true;
+        utilisateur.suspendu = false;
     }
 
     @Transactional

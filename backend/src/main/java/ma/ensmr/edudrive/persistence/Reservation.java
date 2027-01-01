@@ -23,6 +23,6 @@ public class Reservation {
 
     Planning.Lecon vue() {
         return new Planning.Lecon(id, forfait.eleveId, creneau.vue(), origine.id,
-                operationId, statut, debutReel, finReelle);
+                operationId, statut, debutReel, finReelle, version);
     }
 }

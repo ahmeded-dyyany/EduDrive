@@ -9,6 +9,9 @@ import java.util.List;
 
 @Profile("postgres")
 public interface ListeAttente extends Repository<Attente, Long> {
+    @Query("select a from Attente a where a.creneauId=:id order by a.id")
+    List<Attente> file(long id);
+
     @Query("select a.eleveId from Attente a where a.creneauId=:id order by a.priorite desc,a.inscritLe,a.id")
     List<Long> inscrits(long id);
 

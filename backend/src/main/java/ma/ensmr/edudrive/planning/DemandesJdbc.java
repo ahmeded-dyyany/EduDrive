@@ -45,7 +45,7 @@ final class DemandesJdbc {
 
     public List<Notification> notifications(long destinataireId) {
         return requete.apply("""
-                SELECT id, lecon_id, message, date_envoi FROM edu_notification
+                SELECT id, lecon_id, message, date_envoi, false AS lue FROM edu_notification
                 WHERE destinataire_id = ? ORDER BY id DESC
                 """).param(destinataireId).query(Notification.class).list();
     }

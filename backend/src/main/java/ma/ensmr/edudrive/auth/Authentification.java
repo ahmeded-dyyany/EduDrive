@@ -20,8 +20,9 @@ import java.util.UUID;
 
 @Service
 @Profile("p1")
-class Authentification {
+public class Authentification {
     private final Comptes comptes;
+    private final LimitesAuth limites;
     private final PasswordEncoder encoder;
     private final Jetons jetons;
     private final Clock horloge;
@@ -29,13 +30,20 @@ class Authentification {
     private final TimeBasedOneTimePasswordGenerator totp = new TimeBasedOneTimePasswordGenerator();
     private final SecretKey cle;
     private final Map<String, Defi> defis = new HashMap<>();
-    private long dernierCodeUtilise = -1;
+    private final Map<Long,Long> dernierCodeUtilise = new HashMap<>();
+    private final Facteurs facteurs;
+    private final ma.ensmr.edudrive.planning.Planning planning;
 
     record Defi(Compte compte, Instant expiration, int essais) {}
     record Verification(String defiId, String etape, int expiresIn) {}
 
     Authentification(Comptes comptes, PasswordEncoder encoder, Jetons jetons, Clock horloge,
-                     @Value("${edudrive.totp-secret}") String secret) {
+                     LimitesAuth limites, @Value("${edudrive.totp-secret}") String secret,
+                     java.util.Optional<Facteurs> facteurs, org.springframework.core.env.Environment environnement,
+                     ma.ensmr.edudrive.planning.Planning planning) {
+        this.planning = planning;
+        this.facteurs = environnement.matchesProfiles("livraison") ? facteurs.orElseThrow() : null;
+        this.limites = limites;
         this.comptes = comptes;
         this.encoder = encoder;
         this.jetons = jetons;
@@ -46,15 +54,40 @@ class Authentification {
     }
 
     Object connecter(String contact, String motDePasse) {
-        Compte compte = comptes.parContact(InscriptionService.contact(contact)).orElse(null);
+        String identifiant = InscriptionService.contact(contact);
+        Compte compte = comptes.parContact(identifiant).orElse(null);
+        try {
+            verifierMotDePasse(compte, identifiant, motDePasse);
+        } catch (ErreurApi e) {
+            if (compte!=null) planning.tracer(0,"ECHEC_CONNEXION",compte.id(),"Accès refusé");
+            throw e;
+        }
+        return terminer(compte);
+    }
+
+    public void confirmer(long id, String motDePasse) {
+        verifierMotDePasse(comptes.parId(id).orElseThrow(ErreurApi::authentification),
+                Long.toString(id), motDePasse);
+    }
+
+    private void verifierMotDePasse(Compte compte, String identifiant, String motDePasse) {
+        limites.compter(LimitesAuth.Action.CONNEXION, identifiant);
+        if (motDePasse.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+            throw ErreurApi.authentification();
+        }
         String hachage = compte == null ? hachageFactice : compte.motDePasseHache();
         if (!encoder.matches(motDePasse, hachage) || compte == null || !compte.actif()) {
             throw ErreurApi.authentification();
         }
+        limites.succes(LimitesAuth.Action.CONNEXION, identifiant);
+    }
+
+    Object terminer(Compte compte) {
+        if (!compte.actif()) throw ErreurApi.authentification();
         if (compte.role() != Compte.Role.ADMINISTRATEUR) {
             return jetons.ouvrir(compte);
         }
-        if (cle == null) {
+        if (facteurs == null && cle == null) {
             throw new ErreurApi(HttpStatus.SERVICE_UNAVAILABLE, "TOTP_NON_CONFIGURE",
                     "Le second facteur administrateur doit être configuré.", null);
         }
@@ -75,15 +108,23 @@ class Authentification {
         if (defi == null || !defi.expiration().isAfter(maintenant)) {
             throw ErreurApi.authentification();
         }
+        String compteId = Long.toString(defi.compte().id());
+        limites.compter(LimitesAuth.Action.SECOND_FACTEUR, compteId);
         long periode = maintenant.getEpochSecond() / totp.getTimeStep().toSeconds();
         try {
-            if (periode <= dernierCodeUtilise || !totp.validateOneTimePassword(cle, maintenant, code)) {
+            long utilisateur = defi.compte().id();
+            boolean valide = facteurs != null ? facteurs.verifier(utilisateur,code,false)
+                    : periode > dernierCodeUtilise.getOrDefault(utilisateur,-1L)
+                    && totp.validateOneTimePassword(cle, maintenant, code);
+            if (!valide) {
+                planning.tracer(0,"ECHEC_TOTP",utilisateur,"Second facteur refusé");
                 if (defi.essais() < 2) {
                     defis.put(id, new Defi(defi.compte(), defi.expiration(), defi.essais() + 1));
                 }
                 throw ErreurApi.authentification();
             }
-            dernierCodeUtilise = periode;
+            if (facteurs == null) dernierCodeUtilise.put(utilisateur,periode);
+            limites.succes(LimitesAuth.Action.SECOND_FACTEUR, compteId);
             return jetons.ouvrir(defi.compte());
         } catch (InvalidKeyException e) {
             throw new IllegalStateException("Configuration TOTP invalide", e);

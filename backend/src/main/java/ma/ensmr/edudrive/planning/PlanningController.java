@@ -26,11 +26,16 @@ class PlanningController {
     private long id(Jwt jwt) { return Long.parseLong(jwt.getSubject()); }
     private Compte.Role role(Jwt jwt) { return Compte.Role.valueOf(jwt.getClaimAsString("role")); }
 
+    @GetMapping("/competences")
+    List<Planning.Competence> competences() { return service.competences(); }
+
     @GetMapping("/lecons")
     List<PlanningService.VueLecon> lister(@AuthenticationPrincipal Jwt jwt,
             @RequestParam(required = false) LocalDate date, @RequestParam(required = false) Long moniteurId,
-            @RequestParam(required = false) Long vehiculeId) {
-        return service.lister(id(jwt), role(jwt), date, moniteurId, vehiculeId);
+            @RequestParam(required = false) Long vehiculeId, @RequestParam(required = false) LocalDate debut,
+            @RequestParam(required = false) LocalDate fin, @RequestParam(required = false) Planning.Statut statut,
+            @RequestParam(required = false) Long eleveId, @RequestParam(required = false) String lieu) {
+        return service.lister(id(jwt), role(jwt), date, moniteurId, vehiculeId, debut, fin, statut, eleveId, lieu);
     }
 
     @PostMapping("/lecons/{id}/demarrage")
@@ -71,7 +76,11 @@ class PlanningController {
     }
 
     @GetMapping("/vehicules/disponibles")
-    List<Planning.Vehicule> vehicules() { return service.vehicules(); }
+    List<Planning.Vehicule> vehicules(@RequestParam(required=false) String categorie,
+            @RequestParam(required=false) String boite, @RequestParam(required=false) java.time.LocalDateTime debut,
+            @RequestParam(required=false) Integer dureeMinutes) {
+        return service.vehicules(categorie, boite, debut, dureeMinutes);
+    }
 
     @GetMapping("/statistiques")
     PlanningService.Statistiques statistiques(@RequestParam(required = false) LocalDate debut,

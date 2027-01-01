@@ -145,6 +145,27 @@ Avec le profil `p1`, ouvrir `POST /auth/inscription` dans Swagger. Utiliser une 
 
 Dans [InscriptionService](../../backend/src/main/java/ma/ensmr/edudrive/auth/InscriptionService.java), suivre la normalisation du contact, le hachage BCrypt, puis la consommation du code. [ForfaitService](../../backend/src/main/java/ma/ensmr/edudrive/planning/ForfaitService.java) copie les valeurs du modèle au moment de l’attribution. Ainsi, une modification ultérieure du modèle ne change pas les heures déjà attribuées.
 
+### Tester le lien de récupération C03
+
+Dans Swagger, appeler `POST /auth/mot-de-passe/oublie` avec `{"contact":"eleve1@demo.test"}`. La réponse 202 ne révèle aucun code. Ouvrir le lien de la console sur le PC du serveur. Choisir un nouveau mot de passe et vérifier la connexion. Rouvrir le lien d’origine et tenter une deuxième validation pour vérifier le refus. Redémarrer le serveur pour retrouver les comptes initiaux avant les essais Postman.
+
+### Configurer les services externes du profil p1
+
+Configurer les variables dans l’environnement du processus Java avant le démarrage. Utiliser des comptes de test. La configuration par défaut conserve les messages en console.
+
+| Variable | Rôle |
+|---|---|
+| EDUDRIVE_GOOGLE_CLIENT_ID | Audience du client serveur Google utilisée aussi par le frontend pour demander son ID token. |
+| EDUDRIVE_SMTP | Mettre à true pour activer les courriels. Sur PostgreSQL, configurer Twilio pour les SMS. |
+| EDUDRIVE_EXPEDITEUR | Adresse vérifiée auprès du fournisseur SMTP. |
+| SPRING_MAIL_HOST et SPRING_MAIL_PORT | Hôte et port SMTP avec STARTTLS obligatoire, généralement 587. |
+| SPRING_MAIL_USERNAME et SPRING_MAIL_PASSWORD | Identifiants SMTP à conserver hors du dépôt. |
+| EDUDRIVE_PAGE_RECUPERATION | URL fixe de la page. Par défaut http://127.0.0.1:8080/recuperation.html sur le PC du serveur. Pour une autre machine, servir la page et l’API sur la même origine HTTPS. |
+
+Le serveur attend la réponse SMTP avant de confirmer une demande de récupération. Une réponse 202 confirme sa prise en charge. En cas d’échec d’envoi, consulter le journal du serveur et demander un nouvel envoi. Les compteurs, les comptes et les liaisons Google de cette démo sont locaux au processus. Pour la version PostgreSQL, consulter le [guide de livraison](Livraison-P1.md).
+
+Références pour l’oral : [Spring Security JWT Login](https://github.com/spring-projects/spring-security-samples/tree/main/servlet/spring-boot/java/jwt/login), [Spring Security OAuth2 Login](https://github.com/spring-projects/spring-security-samples/tree/main/servlet/spring-boot/java/oauth2/login) et [validation des ID tokens Google](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token).
+
 ## 6. Expliquer une modification de planning
 
 Sur une base neuve, exécuter la collection Postman jusqu’à **E33**. La leçon 501 a déjà été réservée et le solde de Sara est de 60 minutes. Le créneau 505 dure 30 minutes. Dans Swagger, utiliser l’ID de leçon renvoyé par la réservation.

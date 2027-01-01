@@ -1,5 +1,7 @@
 # EduDrive Manager
 
+Pour la remise du backend, suivre le [guide de livraison P1](docs/p1/Livraison-P1.md). Il décrit le profil `livraison`, la configuration PostgreSQL, le premier administrateur et les contrats pour P2 et P4.
+
 Le profil par défaut permet de lancer le prototype Android avec deux leçons.
 Le profil local `p1` permet de tester l’API avec inscription, authentification,
 forfaits, réservation, report, planning par rôle et évaluation. Voir le [guide P1](docs/p1/Guide-P1.md) et

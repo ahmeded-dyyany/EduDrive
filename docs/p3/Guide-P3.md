@@ -47,7 +47,7 @@ $env:POSTGRES_PASSWORD=(Get-Credential -UserName edudrive -Message 'PostgreSQL')
 .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=postgres"
 ```
 
-Spring seul ne lit pas le fichier Compose `.env`. Pour inclure les données fictives, définir également `$env:EDUDRIVE_DEMO_LOCATION=',classpath:db/demo'` et `$env:EDUDRIVE_DEMO_PASSWORD` avant le premier lancement et garder cet emplacement sur les démarrages suivants. Sans ce choix, Flyway applique V1, V2, V2.1, V4, V5, V6 et V7. V3 est réservée à la démo. Choisir la démo dès la création du volume.
+Spring seul ne lit pas le fichier Compose `.env`. Pour inclure les données fictives, définir également `$env:EDUDRIVE_DEMO_LOCATION=',classpath:db/demo'` et `$env:EDUDRIVE_DEMO_PASSWORD` avant le premier lancement et garder cet emplacement sur les démarrages suivants. Sans ce choix, Flyway applique V1, V2, V2.1 puis V4 à V19. V3 est réservée à la démo. Choisir la démo dès la création du volume.
 
 ## Architecture et frontières
 
@@ -97,11 +97,11 @@ Le [module persistence](../../backend/src/main/java/ma/ensmr/edudrive/persistenc
 
 Avec [V7](../../backend/src/main/resources/db/migration/V7__occupation_flotte.sql), la vue flotte retire des minutes futures les véhicules indisponibles, hors service, en maintenance, en incident grave ouvert ou en entretien dépassé. Les retraits datés sont déduits avant de fusionner les alternatives. Une autre voiture peut donc maintenir la disponibilité du moniteur. Les minutes mesurent une capacité nette, même si une interruption partielle bloque la réservation du créneau entier. Sa durée passée ne se déduit pas de l'état courant. Les périodes d'immobilisation historiques doivent être renseignées. Les dates d'inscription historiques restent inconnues.
 
-## Points à intégrer avec P1
+## Intégration avec P1
 
-- **Audit.** Les triggers couvrent les mouvements et certains changements de compte ou de leçon. Ils ne connaissent pas automatiquement l’auteur HTTP et son adresse IP. P1 doit transmettre ces informations à `JournalAudit` pour les opérations sensibles, notamment connexions, consultations et exports, en évitant les doubles entrées et toute copie de mots de passe, jetons ou codes.
-- **Permis.** Les catégories de l’élève, du type de leçon et du véhicule ainsi que les habilitations du moniteur sont stockées. Les clés étrangères valident les références individuelles. P1 doit préciser les compatibilités et le traitement des valeurs absentes, puis filtrer les offres et refaire le contrôle lors d’une confirmation ou d’un report.
-- **Boîte de vitesses.** `vehicule.boite` est un texte facultatif. Le contrat actuel ne fournit ni exigence de boîte de l’élève ni règle de compatibilité. Définir avec P1 le vocabulaire, la source de l’exigence et le refus métier avant d’imposer un filtrage.
+- **Audit.** La migration V18 exploite l’auteur et l’IP transmis par `ContexteAudit` pour la transaction. Les déclencheurs conservent les états de compte, les changements de créneau ou de statut et les mouvements de forfait. Le journal de l’API est accessible à l’administrateur sur `GET /admin/audit`. Le dépôt `JournalAudit` est testé séparément. Une même action peut produire un événement métier et un changement technique distinct.
+- **Permis.** La publication exige une catégorie identique pour la leçon et le véhicule, avec habilitation du moniteur. `PlanningPostgres` compare les catégories renseignées de l’élève, de la leçon et du véhicule et vérifie les habilitations existantes. Les anciennes données sans catégorie ou sans habilitation restent utilisables pour les créneaux déjà publiés. La vérification se fait à la consultation, à la réservation et au report.
+- **Boîte de vitesses.** Si `eleve.boite` est renseigné, `vehicule.boite` doit correspondre exactement à `MANUELLE` ou `AUTOMATIQUE`. Sans préférence, aucune restriction de boîte ne s’applique. Le test `offreAvecNomEtFiltrageParBoite` vérifie le filtrage et le refus HTTP 422 sans débit.
 
 ## Démonstration E06
 

@@ -17,7 +17,7 @@ import static ma.ensmr.edudrive.planning.Planning.*;
 
 @Service
 @Profile("p1")
-class ForfaitService {
+public class ForfaitService {
     private final Planning planning;
     private final Comptes comptes;
     private final ReservationService reservations;
@@ -34,7 +34,15 @@ class ForfaitService {
     List<Modele> modeles() { return planning.modeles(); }
 
     @Transactional
-    Forfait attribuer(long secretaire, long eleve, long modeleId) {
+    List<Mouvement> historique(long secretaire, long eleve) {
+        planning.forfait(eleve).orElseThrow(() -> ErreurApi.introuvable("eleveId"));
+        var mouvements = planning.mouvements(eleve);
+        planning.tracer(secretaire, "LECTURE_FORFAIT", eleve, "Historique des mouvements");
+        return mouvements;
+    }
+
+    @Transactional
+    public Forfait attribuer(long secretaire, long eleve, long modeleId) {
         planning.verrouiller();
         comptes.parId(eleve).filter(c -> c.actif() && c.role() == Compte.Role.ELEVE)
                 .orElseThrow(() -> ErreurApi.introuvable("eleveId"));
@@ -86,6 +94,7 @@ class ForfaitService {
         }
         var decision = new Derogation(eleve, operationId, creneauId, manque, secretaire, motif);
         planning.autoriser(decision);
+        planning.tracer(secretaire, "DEROGATION", eleve, manque + " " + motif);
         return decision;
     }
 }

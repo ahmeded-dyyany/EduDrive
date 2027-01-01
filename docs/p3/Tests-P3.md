@@ -13,7 +13,11 @@ Get-Content target/surefire-reports/*.txt | Select-String 'Tests run'
 
 Pour cibler la base, utiliser `.\mvnw.cmd test "-Dtest=PostgresTest"`. Testcontainers lance une base jetable `postgres:16-alpine` et y applique les migrations, y compris la démo. Le jeu d'essai vérifie l'URL de connexion avant toute réinitialisation. Docker indisponible entraîne des tests ignorés. Vérifier explicitement leur nombre avant de conclure.
 
-## Résultats observés
+## Intégration avec P1 et P2
+
+La vérification de la branche intégrée avec `mvnw.cmd -o clean verify` a donné 62 tests réussis, dont 25 dans `PostgresTest`, sans échec ni test ignoré. Les cinq scénarios supplémentaires vérifient la capacité d’un lieu, le remplacement après une absence, la synchronisation et le suivi de séance, les messages et signalements ainsi que la liaison Google et la suspension. Les quatre tests Flutter de `mobile/test_api` et les 70 assertions de la collection Postman ont également réussi sur deux bases PostgreSQL de démonstration distinctes.
+
+## Résultats observés avant l’intégration
 
 OpenJDK Corretto 21.0.13.1, Maven Wrapper 3.10.2, Spring Boot 4.2.0, Hibernate 7.4.15.Final, PostgreSQL 16.16, Testcontainers 2.0.5 et Docker Engine 29.10.1. La commande `verify` a produit le JAR exécutable.
 

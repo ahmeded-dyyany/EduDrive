@@ -74,7 +74,16 @@ public class Indicateurs {
                 SELECT e.nature,e.moniteur_id,count(*) resultats,round(avg(e.admis::int)*100,2) reussite_pct,
                        round(avg(e.debut::date-premiere.jour),2) jours_depuis_premiere_lecon,
                        round(avg(e.debut::date-el.inscrit_le),2) jours_depuis_inscription
-                FROM examen e JOIN eleve el ON el.id=e.eleve_id LEFT JOIN LATERAL (
+                FROM (
+                    SELECT nature,moniteur_id,eleve_id,debut,admis FROM examen
+                    UNION ALL
+                    SELECT 'OFFICIEL',u.referent_id,c.eleve_id,s.debut,c.resultat='ADMIS'
+                    FROM candidat c JOIN session_examen s ON c.examen_id=s.id JOIN eleve u ON u.id=c.eleve_id
+                    WHERE c.resultat IN ('ADMIS','AJOURNE')
+                    UNION ALL
+                    SELECT 'BLANC',r.moniteur_id,b.eleve_id,r.debut,b.reussi
+                    FROM blanc b JOIN reservation r ON r.id=b.lecon_id
+                ) e JOIN eleve el ON el.id=e.eleve_id LEFT JOIN LATERAL (
                     SELECT min(r.debut)::date jour FROM reservation r
                     WHERE r.eleve_id=e.eleve_id AND r.statut='TERMINEE' AND r.debut<=e.debut
                 ) premiere ON true

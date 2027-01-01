@@ -30,16 +30,40 @@ import static org.mockito.Mockito.*;
 
 @ActiveProfiles("p1")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "edudrive.totp-secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP")
+        properties = {"edudrive.totp-secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP", "edudrive.valideur-plages=SECRETAIRE",
+                "edudrive.demarrage-rappels=3600000"})
 class P1ApiTest {
     @Autowired JdbcTemplate jdbc;
+    @Autowired ma.ensmr.edudrive.planning.Rappels rappels;
     @Autowired ObjectMapper json;
     @MockitoBean CanalVerification canal;
+    @MockitoBean ma.ensmr.edudrive.auth.IdentiteGoogle google;
     @LocalServerPort int port;
     private RestClient client;
 
     @BeforeEach
     void initialiser() {
+        jdbc.update("DELETE FROM p1_synchro");
+        jdbc.update("UPDATE p1_lecon SET revision=0 WHERE id=700");
+        jdbc.update("DELETE FROM p1_attente");
+        jdbc.update("DELETE FROM p1_signalement");
+        jdbc.update("DELETE FROM p1_message");
+        jdbc.update("DELETE FROM p1_echeance");
+        jdbc.update("DELETE FROM p1_alerte");
+        jdbc.update("DELETE FROM p1_blanc");
+        jdbc.update("DELETE FROM p1_candidat");
+        jdbc.update("DELETE FROM p1_examen");
+        jdbc.update("DELETE FROM p1_position");
+        jdbc.update("DELETE FROM p1_consentement");
+        jdbc.update("DELETE FROM p1_releve");
+        jdbc.update("DELETE FROM p1_note_privee");
+        jdbc.update("UPDATE p1_vehicule SET kilometrage=0, carburant=100");
+        jdbc.update("DELETE FROM p1_plage");
+        jdbc.update("DELETE FROM p1_journal");
+        jdbc.update("DELETE FROM p1_rappel");
+        jdbc.update("DELETE FROM p1_presence");
+        jdbc.update("DELETE FROM p1_avis");
+        jdbc.update("UPDATE p1_vehicule SET disponible=TRUE, etat='DISPONIBLE' WHERE id IN (301,302)");
         client = RestClient.create("http://localhost:" + port);
         jdbc.update("DELETE FROM p1_evaluation");
         jdbc.update("DELETE FROM p1_notification");
@@ -47,6 +71,7 @@ class P1ApiTest {
         jdbc.update("DELETE FROM p1_derogation");
         jdbc.update("DELETE FROM p1_mouvement WHERE lecon_id IS NULL OR lecon_id <> 700");
         jdbc.update("DELETE FROM p1_lecon WHERE id <> 700");
+        jdbc.update("DELETE FROM p1_creneau WHERE id >= 1000");
         jdbc.update("DELETE FROM p1_forfait WHERE eleve_id > 1000");
         jdbc.update("UPDATE p1_lecon SET statut = 'CONFIRMEE', debut_reel = NULL, fin_reelle = NULL WHERE id = 700");
         jdbc.update("UPDATE p1_forfait SET solde = 120, fin_validite = CURRENT_DATE + 60 WHERE eleve_id IN (101,102)");
@@ -93,6 +118,64 @@ class P1ApiTest {
     }
 
     @Test
+    void googleExigeLiaisonEtRespecteLeRoleLocal() {
+        var demande = Map.of("idToken", "id-fictif");
+        var liaison = Map.of("idToken", "id-fictif", "motDePasse", "DemoEdu!26");
+        when(google.verifier("id-fictif")).thenReturn("sujet-google-1");
+        post("/auth/google", null, demande, 401);
+        post("/moi/google", null, liaison, 401);
+        String eleve = token("eleve1");
+        post("/moi/google", eleve, Map.of("idToken", "id-fictif", "motDePasse", "incorrect"), 401);
+        post("/moi/google", eleve, liaison, 204);
+        post("/moi/google", eleve, liaison, 204);
+        post("/moi/google", token("eleve2"), liaison, 409);
+        var session = post("/auth/google", null, demande, 200);
+        assertThat(session.path("role").asString()).isEqualTo("ELEVE");
+        get("/statistiques", session.path("accessToken").asString(), 403);
+    }
+
+    @Test
+    void tropDeTentativesMemeContactNormalise() {
+        for (int i = 0; i < 5; i++) {
+            post("/auth/connexion", null, connexion("Inconnu"), 401);
+        }
+        assertThat(post("/auth/connexion", null, connexion("inconnu"), 429)
+                .path("code").asString()).isEqualTo("TROP_DE_TENTATIVES");
+        for (int i = 0; i < 3; i++) {
+            post("/auth/mot-de-passe/oublie", null, Map.of("contact", "inconnu@demo.test"), 202);
+        }
+        post("/auth/mot-de-passe/oublie", null, Map.of("contact", "INCONNU@demo.test"), 429);
+        verifyNoInteractions(canal);
+    }
+
+    @Test
+    void lienUniqueRemplaceEtFermeLesSessions() {
+        String contact = "lien+test@demo.test";
+        var adresse = Map.of("contact", contact);
+        post("/auth/inscription", null, Map.of("contact", contact, "nom", "Test", "motDePasse", "DemoEdu!26"), 201);
+        var code = ArgumentCaptor.forClass(String.class);
+        verify(canal).envoyer(eq(contact), eq("ACTIVATION"), code.capture());
+        post("/auth/activation", null, Map.of("contact", contact, "code", code.getValue()), 204);
+        var session = post("/auth/connexion", null, connexion("lien+test"), 200);
+        post("/auth/mot-de-passe/oublie", null, adresse, 202);
+        post("/auth/mot-de-passe/oublie", null, adresse, 202);
+        var liens = ArgumentCaptor.forClass(String.class);
+        verify(canal, times(2)).recuperer(eq(contact), code.capture(), liens.capture());
+        String ancien = liens.getAllValues().getFirst().split("&jeton=")[1];
+        String nouveau = liens.getValue().split("&jeton=")[1];
+        assertThat(liens.getValue()).contains("#contact=lien%2Btest%40demo.test");
+        assertThat(client.get().uri("/recuperation.html").retrieve().body(String.class)).contains("Nouveau mot de passe");
+        String route = "/auth/mot-de-passe/reinitialisation";
+        post(route, null, Map.of("contact", contact, "code", ancien, "motDePasse", "Encore!2026"), 401);
+        var reset = Map.of("contact", contact, "code", nouveau, "motDePasse", "Encore!2026");
+        post(route, null, reset, 204);
+        post(route, null, reset, 401);
+        post(route, null, Map.of("contact", contact, "code", code.getValue(), "motDePasse", "Encore!2026"), 401);
+        get("/moi", session.path("accessToken").asString(), 401);
+        post("/auth/renouvellement", null, Map.of("refreshToken", session.path("refreshToken").asString()), 401);
+    }
+
+    @Test
     void inscriptionActivationPuisReinitialisation() {
         String contact = "nouveau@demo.test";
         var inscription = Map.of("contact", contact, "nom", "Nadia", "motDePasse", "DemoEdu!26");
@@ -114,12 +197,18 @@ class P1ApiTest {
         String secretaire = token("secretaire");
         post(forfait, ancien, Map.of("modeleId", 1), 403);
         post(forfait, secretaire, Map.of("modeleId", 1), 201);
+        assertThat(get(forfait + "/mouvements", secretaire, 200).get(0).path("nature").asString())
+                .isEqualTo("ATTRIBUTION");
+        get(forfait + "/mouvements", ancien, 403);
         post(forfait, secretaire, Map.of("modeleId", 1), 409);
         assertThat(get("/moi/forfait", ancien, 200).path("soldeMinutes").asInt()).isEqualTo(120);
         post("/auth/mot-de-passe/oublie", null, Map.of("contact", contact), 202);
-        verify(canal).envoyer(eq(contact), eq("REINITIALISATION"), code.capture());
+        var lien = ArgumentCaptor.forClass(String.class);
+        verify(canal).recuperer(eq(contact), code.capture(), lien.capture());
         var changement = Map.of("contact", contact, "code", code.getValue(), "motDePasse", "Autre!2026");
         post("/auth/mot-de-passe/reinitialisation", null, changement, 204);
+        post("/auth/mot-de-passe/reinitialisation", null, Map.of("contact", contact,
+                "code", lien.getValue().split("&jeton=")[1], "motDePasse", "Encore!2026"), 401);
         post("/auth/mot-de-passe/reinitialisation", null, changement, 401);
         get("/moi", ancien, 401);
         post("/auth/connexion", null, connexion("nouveau"), 401);
@@ -183,7 +272,268 @@ class P1ApiTest {
         String acces = post("/auth/totp", null, saisie, 200).path("accessToken").asString();
         post("/auth/totp", null, saisie, 401);
         get("/statistiques", acces, 200);
+        verifierQcm(acces);
+        verifierAdministration(acces);
+        String rapport = client.get().uri("/statistiques/export.csv?debut=2000-01-01&fin=2099-01-01")
+                .headers(h -> h.setBearerAuth(acces)).retrieve().body(String.class);
+        assertThat(rapport).contains("minutes_reelles","700;");
         get("/lecons", acces, 403);
+    }
+
+    @Test
+    void attenteAnnulationEtAccesParRole() {
+        var a = token("eleve1");
+        var b = token("eleve2");
+        var secretaire = token("secretaire");
+        long id = post("/lecons",a,premiere(),201).path("id").asLong();
+        String annuler = "/lecons/" + id + "/annulation";
+        get(annuler,b,403);
+        assertThat(get(annuler,a,200).path("remboursementMinutes").asInt()).isEqualTo(60);
+        assertThat(get("/moi/forfait",a,200).path("soldeMinutes").asInt()).isEqualTo(60);
+        for (int i=0;i<2;i++) {
+            assertThat(post("/creneaux/501/attente",b,null,200).path("position").asInt()).isOne();
+        }
+        get("/journal",secretaire,403);
+        get("/lecons?debut=2027-03-01&fin=2027-02-01",a,422);
+        assertThat(get("/lecons?statut=CONFIRMEE&eleveId=101",secretaire,200).size()).isOne();
+        assertThat(get("/lecons?eleveId=101",b,200).size()).isZero();
+        post(annuler,a,null,200);
+        assertThat(get("/moi/notifications",b,200).size()).isOne();
+        post("/lecons",b,premiere(),201);
+        assertThat(get("/moi/forfait",a,200).path("soldeMinutes").asInt()).isEqualTo(120);
+    }
+
+    @Test
+    void indisponibiliteApresRechercheEtReaffectationSansDebit() {
+        var eleve = token("eleve1");
+        var secretaire = token("secretaire");
+        var moniteur = token("moniteur1");
+        var debut = java.time.LocalDateTime.parse(get("/creneaux?moniteurId=201",eleve,200).get(0).path("debut").asString());
+        var offre = Map.of("debut",debut.toString(),"type","Circuit","lieu","Circuit A","moniteurId",202,
+                "vehiculeId",301,"dureeMinutes",60);
+        post("/creneaux",eleve,offre,403);
+        long id = post("/lecons",eleve,premiere(),201).path("id").asLong();
+        post("/creneaux",secretaire,offre,409);
+        String remplacement = "/creneaux?remplacementDe="+id;
+        long cible = post(remplacement,secretaire,offre,201).path("id").asLong();
+        post(remplacement,secretaire,offre,409);
+        var plage = post("/plages",moniteur,Map.of("debut",debut.toString(),"fin",debut.plusHours(2).toString(),
+                "disponible",false,"motif","Congé"),201);
+        assertThat(plage.path("lecons").get(0).asLong()).isEqualTo(id);
+        var route = "/plages/" + plage.path("plage").path("id").asLong() + "/decision";
+        post(route,moniteur,Map.of("accepter",true),403);
+        post(route,secretaire,Map.of("accepter",true),200);
+        post(route,secretaire,Map.of("accepter",true),409);
+        post("/lecons",token("eleve2"),demande(505,201,301,30,"indispo"),409);
+        assertThat(get("/lecons/"+id+"/remplacements",secretaire,200).get(0).path("id").asLong()).isEqualTo(cible);
+        var choix = Map.of("initialId",501,"creneauId",cible,"motif","Remplacement");
+        post("/lecons/"+id+"/reaffectation",secretaire,choix,200);
+        post("/lecons/"+id+"/reaffectation",secretaire,choix,409);
+        assertThat(get("/lecons",moniteur,200).size()).isZero();
+        assertThat(get("/moi/forfait",eleve,200).path("soldeMinutes").asInt()).isEqualTo(60);
+        assertThat(post("/lecons",eleve,premiere(),200).path("id").asLong()).isEqualTo(id);
+    }
+
+    @Test
+    void vehiculesFiltresEtPanne() {
+        var secretaire = token("secretaire");
+        var eleve = token("eleve1");
+        String heure = get("/creneaux",eleve,200).get(0).path("debut").asString();
+        var url = "/vehicules/disponibles?categorie=B&boite=MANUELLE&dureeMinutes=60&debut=" + heure;
+        assertThat(get(url,secretaire,200).size()).isOne();
+        post("/lecons",eleve,premiere(),201);
+        assertThat(get(url,secretaire,200).size()).isZero();
+        var panne = Map.of("etat","HORS_SERVICE","motif","Freins");
+        post("/vehicules/301/etat",token("moniteur2"),panne,403);
+        assertThat(post("/vehicules/301/etat",token("moniteur1"),panne,200).size()).isOne();
+        post("/lecons",eleve,demande(505,201,301,30,"panne"),409);
+    }
+
+    @Test
+    void presenceUniqueAvisEtHistorique() {
+        var eleve = token("eleve3");
+        var autre = token("eleve1");
+        var moniteur = token("moniteur2");
+        String base = "/lecons/700/";
+        post(base+"qr",eleve,null,409);
+        post(base+"demarrage",moniteur,null,200);
+        post(base+"qr",autre,null,403);
+        var qr = Map.of("code",post(base+"qr",eleve,null,200).path("code").asString());
+        post(base+"presence",moniteur,qr,204);
+        post(base+"presence",moniteur,qr,409);
+        post(base+"qr",eleve,null,409);
+        post(base+"fin",moniteur,null,200);
+        post(base+"evaluations",moniteur,Map.of("competence","Freinage","niveau",3),201);
+        assertThat(get("/eleves/104/progression",eleve,200).get(0).path("niveau").asInt()).isEqualTo(3);
+        get("/eleves/104/progression",autre,403);
+        assertThat(get("/moi/historique",eleve,200).get(0).path("evaluations").size()).isOne();
+        var fichier = client.get().uri("/eleves/104/livret.pdf?leconId=700")
+                .headers(h -> h.setBearerAuth(eleve)).retrieve().body(byte[].class);
+        assertThat(fichier).startsWith("%PDF".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        get("/eleves/104/livret.pdf",autre,403);
+        assertThat(get("/creneaux/suggestions?moniteurId=201&lieu=Circuit%20A",eleve,200).size()).isPositive();
+        var avis = Map.of("seance",4,"moniteur",5);
+        post(base+"avis",autre,avis,403);
+        post(base+"avis",eleve,Map.of("seance",0,"moniteur",5),400);
+        post(base+"avis",eleve,avis,201);
+        post(base+"avis",eleve,avis,409);
+    }
+
+    @Test
+    void gpsSousConsentementRelevesEtNotesPrivees() {
+        String a = token("eleve3"), m = token("moniteur2"), tiers = token("moniteur1");
+        var point = Map.of("latitude",33.0,"longitude",-6.0);
+        String base = "/lecons/700/";
+        post(base+"consentement",a,Map.of("actif",true),409);
+        post(base+"demarrage",m,null,200);
+        post(base+"positions",m,point,403);
+        post(base+"consentement",a,Map.of("actif",true),204);
+        post(base+"positions",tiers,point,403);
+        post(base+"positions",m,point,201);
+        post(base+"positions",m,Map.of("latitude",33.001,"longitude",-6.0),201);
+        assertThat(get(base+"trajet",a,200).path("distanceMetres").asInt()).isEqualTo(111);
+        get(base+"trajet",token("secretaire"),403);
+        post(base+"releves",m,Map.of("depart",true,"kilometrage",100,"carburant",80),200);
+        post(base+"releves",m,Map.of("depart",false,"kilometrage",99,"carburant",70),409);
+        assertThat(post(base+"releves",m,Map.of("depart",false,"kilometrage",130,"carburant",70),200)
+                .path("distanceKm").asInt()).isEqualTo(30);
+        post(base+"fin",m,null,200);
+        post(base+"positions",m,point,409);
+        post(base+"consentement",a,Map.of("actif",false),204);
+        get(base+"trajet",m,403);
+        post(base+"note-privee",m,Map.of("texte","test confidentiel"),204);
+        get(base+"note-privee",a,403);
+        get(base+"note-privee",tiers,403);
+        get(base+"note-privee",m,200);
+        assertThat(get("/eleves/104/livret",a,200).size()).isZero();
+    }
+
+    @Test
+    void testSessionPratiqueEtSeuil() {
+        String s = token("secretaire"), a = token("eleve3"), m = token("moniteur2");
+        var debut = java.time.LocalDateTime.now().plusDays(5).withNano(0).toString();
+        long id = post("/examens",s,Map.of("debut",debut,"lieu","Centre","capacite",1),201).path("id").asLong();
+        String route = "/examens/"+id+"/candidats/104";
+        post(route,a,null,403);
+        post(route,s,null,422);
+        post("/lecons/700/demarrage",m,null,200);
+        post("/lecons/700/fin",m,null,200);
+        post("/lecons/700/evaluations",m,Map.of("competence","Créneau","niveau",4),201);
+        post("/lecons/700/examen-blanc",m,Map.of("fautes",1,"observations","Test","reussi",true),422);
+        post("/lecons/700/examen-blanc",m,Map.of("fautes",0,"observations","Test","reussi",true),201);
+        jdbc.update("UPDATE p1_lecon SET debut_reel=DATEADD('MINUTE',-1200,fin_reelle) WHERE id=700");
+        assertThat(get("/moi/preparation",a,200).path("eligible").asBoolean()).isTrue();
+        post(route,s,null,201);
+        post(route,s,null,409);
+        post(route+"/resultat",s,Map.of("admis",true),409);
+        jdbc.update("UPDATE p1_examen SET debut = CURRENT_TIMESTAMP - INTERVAL '2' DAY");
+        post(route+"/resultat",s,Map.of("admis",true),200);
+        post(route+"/resultat",s,Map.of("admis",false),409);
+    }
+
+    private void verifierQcm(String admin) {
+        var a = token("eleve1");
+        var b = token("eleve2");
+        var question = Map.of("theme","signalisation","difficulte",1,"enonce","Exemple de test",
+                "choix",List.of("Choix A","Choix B"),"solution",1,"explication","Correction du test");
+        post("/admin/qcm/questions",a,question,403);
+        post("/admin/qcm/questions",admin,question,201);
+        var sujet = post("/qcm",a,Map.of("mode","EXAMEN","nombre",1),201);
+        assertThat(sujet.toString()).doesNotContain("solution","explication");
+        String route = "/qcm/"+sujet.path("id").asString()+"/correction";
+        var copie = Map.of("reponses",Map.of("1",0));
+        post(route,b,copie,404);
+        post(route,a,Map.of("reponses",Map.of("1",4)),422);
+        assertThat(post(route,a,copie,200).path("score").asInt()).isZero();
+        post(route,a,copie,404);
+        assertThat(get("/qcm/historique",b,200).size()).isZero();
+        assertThat(get("/qcm/themes",a,200).get(0).path("tauxErreur").asDouble()).isEqualTo(100);
+        var reprise = post("/qcm",a,Map.of("mode","ERREURS","nombre",10),201);
+        post("/qcm/"+reprise.path("id").asString()+"/correction",a,Map.of("reponses",Map.of("1",1)),200);
+        post("/qcm",a,Map.of("mode","ERREURS","nombre",10),422);
+    }
+
+    @Test
+    void synchronisationRejoueeEtConflitDeVersion() {
+        String moniteur = token("moniteur2");
+        String url = "/lecons/700/synchronisation";
+        String date = get("/lecons",moniteur,200).get(0).path("debut").asString();
+        var debut = Map.of("action","DEMARRAGE","revision",0,"dateLocale",date,"operationId","debut");
+        var premier = post(url,moniteur,debut,200);
+        assertThat(premier.path("revision").asLong()).isOne();
+        assertThat(post(url,moniteur,debut,200).path("dejaAppliquee").asBoolean()).isTrue();
+        post(url,moniteur,Map.of("action","FIN","revision",0,"dateLocale",date,"operationId","fin"),409);
+        post(url,moniteur,Map.of("action","FIN","revision",1,"dateLocale",date,"operationId","debut"),409);
+        post(url,moniteur,Map.of("action","FIN","revision",1,"dateLocale",date,"operationId","fin"),200);
+        var evaluation = Map.of("action","EVALUATION","revision",2,"operationId","evaluation",
+                "evaluation",Map.of("competence","Freinage","niveau",4));
+        post(url,moniteur,evaluation,200);
+        post(url,moniteur,evaluation,200);
+        assertThat(get("/eleves/104/livret",moniteur,200).size()).isOne();
+    }
+
+    @Test
+    void rappelsRecalculesEtSansDoublons() {
+        var a = token("eleve1");
+        var s = token("secretaire");
+        long id = post("/lecons",a,premiere(),201).path("id").asLong();
+        var maintenant = java.time.LocalDateTime.now(java.time.ZoneId.of("Africa/Casablanca"));
+        var initial = jdbc.queryForObject("SELECT debut FROM p1_creneau WHERE id=501",java.time.LocalDateTime.class);
+        try {
+            jdbc.update("UPDATE p1_creneau SET debut=? WHERE id=501",maintenant.plusHours(7));
+            rappels.notifier();
+            rappels.notifier();
+            assertThat(get("/moi/notifications",a,200).size()).isEqualTo(2);
+            jdbc.update("UPDATE p1_creneau SET debut=? WHERE id=501",maintenant.plusMinutes(50));
+            rappels.notifier();
+            assertThat(get("/moi/notifications",a,200).size()).isEqualTo(3);
+            post("/lecons/"+id+"/annulation-exceptionnelle",s,Map.of("motif","METEO"),200);
+            rappels.notifier();
+            assertThat(get("/moi/notifications",a,200).size()).isEqualTo(4);
+        } finally {
+            jdbc.update("UPDATE p1_creneau SET debut=? WHERE id=501",initial);
+        }
+    }
+
+    @Test
+    void communicationEtSignalements() {
+        var eleve = token("eleve3");
+        var m = token("moniteur2");
+        var autre = token("eleve1");
+        var s = token("secretaire");
+        String fil="/lecons/700/messages";
+        post(fil,eleve,Map.of("texte","Test"),204);
+        get(fil,autre,403);
+        assertThat(get(fil,m,200).size()).isOne();
+        assertThat(get(fil,s,200).size()).isOne();
+        var d = Map.of("nature","Voyant","description","Test","gravite","GRAVE");
+        long id = post("/lecons/700/signalements",m,d,201).path("id").asLong();
+        assertThat(get("/signalements",eleve,200).size()).isZero();
+        String url="/signalements/"+id+"/avancer?statutInitial=";
+        post(url+"DECLARE",eleve,null,403);
+        post(url+"DECLARE",s,null,200);
+        post(url+"DECLARE",s,null,409);
+        post(url+"PRIS_EN_CHARGE",s,null,200);
+        post("/annonces",s,Map.of("destinataires",List.of(101,102),"message","Test"),204);
+        assertThat(get("/moi/notifications",autre,200).size()).isOne();
+    }
+
+    private void verifierAdministration(String admin) {
+        var session = token("eleve2");
+        var motif = Map.of("motif","Contrôle du compte");
+        post("/admin/comptes/102/suspension",admin,motif,204);
+        get("/moi",session,401);
+        post("/admin/comptes/102/reactivation",admin,motif,204);
+        get("/moi",session,401);
+        get("/moi",token("eleve2"),200);
+        String url="/vehicules/301/echeances";
+        post(url,admin,Map.of("nature","VIDANGE","dateLimite","2000-01-01"),200);
+        post("/lecons",token("eleve1"),premiere(),409);
+        var etat=Map.of("etat","DISPONIBLE","motif","Vidange effectuée");
+        post("/vehicules/301/etat",admin,etat,409);
+        post(url,admin,Map.of("nature","VIDANGE","kmLimite",10000),200);
+        post("/vehicules/301/etat",admin,etat,200);
+        assertThat(get("/journal?taille=2",admin,200).size()).isEqualTo(2);
     }
 
     @Test

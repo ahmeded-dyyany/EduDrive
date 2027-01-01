@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Mot de passe | EduDrive</title>
+<style>
+*{box-sizing:border-box}body{background:#f2f6fb;color:#142d46;font:1rem/1.55 system-ui;margin:0}
+main{margin:10vh auto;width:min(92%,28rem);background:white;padding:2rem;border-radius:1rem;box-shadow:0 8px 36px #14365612}
+strong{color:#146650}h1{font-size:1.6rem}input,button{display:block;width:100%;padding:.75rem;border:1px solid #93a9be;border-radius:.5rem;font:inherit;margin:.3rem 0 1rem}
+button{background:#124d83;color:white;cursor:pointer}button:disabled{opacity:.6}
+</style>
+<main>
+<strong>EduDrive</strong>
+<h1>Nouveau mot de passe</h1>
+<form hidden>
+<p>Utilisez au moins 8 caractères, une majuscule, un chiffre et un caractère spécial.</p>
+<label>Mot de passe<input type="password" autocomplete="new-password" required minlength="8" maxlength="72"></label>
+<label>Confirmer le mot de passe<input type="password" autocomplete="new-password" required></label>
+<button>Enregistrer</button>
+</form>
+<p role="status"></p>
+</main>
+<script>
+const params = new URLSearchParams(location.hash.slice(1))
+history.replaceState(null, '', location.pathname)
+const contact = params.get('contact')
+const code = params.get('jeton')
+const form = document.querySelector('form')
+const statusText = document.querySelector('[role=status]')
+const button = form.querySelector('button')
+if (contact && /^[A-Za-z0-9_-]{43}$/.test(code)) form.hidden = false
+else statusText.textContent = 'Ouvrez le lien reçu par e-mail depuis EduDrive.'
+form.onsubmit = async event => {
+  event.preventDefault()
+  const motDePasse = form.elements[0].value
+  if (motDePasse !== form.elements[1].value) {
+    statusText.textContent = 'Les deux mots de passe sont différents.'
+    return
+  }
+  button.disabled = true
+  try {
+    const response = await fetch('/auth/mot-de-passe/reinitialisation', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({contact, code, motDePasse})
+    })
+    if (response.status === 204) {
+      form.reset()
+      form.hidden = true
+      statusText.textContent = 'Mot de passe modifié. Reconnectez-vous dans EduDrive.'
+    } else {
+      statusText.textContent = response.status === 401 ? 'Lien invalide ou expiré. Demandez un nouveau lien.' : (await response.json()).message
+    }
+  } catch {
+    statusText.textContent = 'Serveur inaccessible. Réessayez dans un instant.'
+  } finally {
+    button.disabled = false
+  }
+}
+</script>
+</html>
