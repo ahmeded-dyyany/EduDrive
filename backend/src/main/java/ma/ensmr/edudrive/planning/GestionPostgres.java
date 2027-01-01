@@ -10,8 +10,11 @@ import java.util.Optional;
 @Repository
 @Profile("postgres")
 class GestionPostgres extends GestionJdbc {
-    GestionPostgres(JdbcClient jdbc) {
+    private final ma.ensmr.edudrive.persistence.Messagerie messages;
+
+    GestionPostgres(JdbcClient jdbc, ma.ensmr.edudrive.persistence.Messagerie messages) {
         super(jdbc);
+        this.messages = messages;
     }
 
     long declarer(long auteur, long lecon, Long vehicule, String nature, String gravite, String description) {
@@ -47,11 +50,11 @@ class GestionPostgres extends GestionJdbc {
     }
 
     void ecrire(long lecon, long auteur, String texte) {
-        jdbc.sql("""
-                INSERT INTO message (lecon_id,auteur_id,texte,destinataire_id)
-                SELECT id, ?, ?, CASE WHEN eleve_id = ? THEN moniteur_id ELSE eleve_id END
+        long destinataire = jdbc.sql("""
+                SELECT CASE WHEN eleve_id = ? THEN moniteur_id ELSE eleve_id END
                 FROM reservation WHERE id = ?
-                """).params(auteur,texte,auteur,lecon).update();
+                """).params(auteur,lecon).query(Long.class).single();
+        messages.envoyer(auteur,destinataire,lecon,null,texte);
     }
 
     void enregistrer(Echeance e) {

@@ -34,6 +34,14 @@ public class ForfaitService {
     List<Modele> modeles() { return planning.modeles(); }
 
     @Transactional
+    List<Mouvement> historique(long secretaire, long eleve) {
+        planning.forfait(eleve).orElseThrow(() -> ErreurApi.introuvable("eleveId"));
+        var mouvements = planning.mouvements(eleve);
+        planning.tracer(secretaire, "LECTURE_FORFAIT", eleve, "Historique des mouvements");
+        return mouvements;
+    }
+
+    @Transactional
     public Forfait attribuer(long secretaire, long eleve, long modeleId) {
         planning.verrouiller();
         comptes.parId(eleve).filter(c -> c.actif() && c.role() == Compte.Role.ELEVE)
@@ -58,7 +66,6 @@ public class ForfaitService {
             throw ErreurApi.refus("DATE_INVALIDE", "La nouvelle échéance doit prolonger le forfait.", "finValidite");
         }
         planning.prolonger(eleve, fin);
-        planning.tracer(secretaire, "PROLONGATION", eleve, fin + " " + motif);
         planning.ajuster(eleve, 0, "PROLONGATION", secretaire, ancien.finValidite() + " → " + fin + " — " + motif);
         return reservations.forfait(eleve);
     }
@@ -71,7 +78,6 @@ public class ForfaitService {
             throw ErreurApi.refus("AJUSTEMENT_INVALIDE", "Vérifiez la variation et le solde.", "minutes");
         }
         planning.ajuster(eleve, minutes, "AJUSTEMENT", secretaire, motif);
-        planning.tracer(secretaire, "AJUSTEMENT", eleve, minutes + " " + motif);
         return reservations.forfait(eleve);
     }
 

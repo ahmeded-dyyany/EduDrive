@@ -59,7 +59,7 @@ public class Authentification {
         try {
             verifierMotDePasse(compte, identifiant, motDePasse);
         } catch (ErreurApi e) {
-            if (facteurs!=null && compte!=null) planning.tracer(0,"ECHEC_CONNEXION",compte.id(),"Accès refusé");
+            if (compte!=null) planning.tracer(0,"ECHEC_CONNEXION",compte.id(),"Accès refusé");
             throw e;
         }
         return terminer(compte);
@@ -117,7 +117,7 @@ public class Authentification {
                     : periode > dernierCodeUtilise.getOrDefault(utilisateur,-1L)
                     && totp.validateOneTimePassword(cle, maintenant, code);
             if (!valide) {
-                if (facteurs!=null) planning.tracer(0,"ECHEC_TOTP",utilisateur,"Second facteur refusé");
+                planning.tracer(0,"ECHEC_TOTP",utilisateur,"Second facteur refusé");
                 if (defi.essais() < 2) {
                     defis.put(id, new Defi(defi.compte(), defi.expiration(), defi.essais() + 1));
                 }

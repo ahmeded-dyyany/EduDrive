@@ -32,6 +32,13 @@ class ForfaitController {
     @GetMapping("/forfaits/modeles")
     List<Modele> modeles() { return service.modeles(); }
 
+    @GetMapping("/eleves/{eleveId}/forfait/mouvements")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Historique du forfait d’un élève pour le secrétariat",
+            description = "Mouvements du plus récent au plus ancien. Un forfait sans mouvement renvoie une liste vide.")
+    List<Mouvement> historique(@AuthenticationPrincipal Jwt jwt, @PathVariable long eleveId) {
+        return service.historique(id(jwt), eleveId);
+    }
+
     @PostMapping("/eleves/{eleveId}/forfait")
     @ResponseStatus(HttpStatus.CREATED)
     Forfait attribuer(@AuthenticationPrincipal Jwt jwt, @PathVariable long eleveId, @Valid @RequestBody Attribution a) {

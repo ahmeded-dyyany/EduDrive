@@ -54,6 +54,8 @@ Le trigger de lieu verrouille le lieu puis compte le maximum de chevauchements p
 
 Extrait du catalogue PostgreSQL après V6. Les colonnes sont obligatoires sauf mention NULL. Les clés primaires, unicités et exclusions créent leurs propres index. Les index supplémentaires sont indiqués séparément. Les expressions générées et valeurs par défaut restent définies dans les [migrations](../../backend/src/main/resources/db/migration). La table technique Flyway est exclue.
 
+Le schéma livré applique aussi les migrations V7 à V19. Les changements récents concernant P1 sont détaillés dans le [guide de livraison](../p1/Livraison-P1.md). La migration [V18](../../backend/src/main/resources/db/migration/V18__audit_actions.sql) complète le journal des comptes, réservations et forfaits. La migration [V19](../../backend/src/main/resources/db/migration/V19__permissions_et_connexions.sql) initialise les permissions et la table des horaires de connexion.
+
 ## Comptes et accès
 
 ### utilisateur

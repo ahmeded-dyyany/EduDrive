@@ -197,6 +197,9 @@ class P1ApiTest {
         String secretaire = token("secretaire");
         post(forfait, ancien, Map.of("modeleId", 1), 403);
         post(forfait, secretaire, Map.of("modeleId", 1), 201);
+        assertThat(get(forfait + "/mouvements", secretaire, 200).get(0).path("nature").asString())
+                .isEqualTo("ATTRIBUTION");
+        get(forfait + "/mouvements", ancien, 403);
         post(forfait, secretaire, Map.of("modeleId", 1), 409);
         assertThat(get("/moi/forfait", ancien, 200).path("soldeMinutes").asInt()).isEqualTo(120);
         post("/auth/mot-de-passe/oublie", null, Map.of("contact", contact), 202);

@@ -2,6 +2,11 @@ package ma.ensmr.edudrive.planning;
 
 import ma.ensmr.edudrive.api.ErreurApi;
 import ma.ensmr.edudrive.persistence.Reservations;
+import ma.ensmr.edudrive.persistence.ContexteAudit;
+import ma.ensmr.edudrive.persistence.JournalAudit;
+import ma.ensmr.edudrive.persistence.ListeAttente;
+import ma.ensmr.edudrive.persistence.Synchronisations;
+import ma.ensmr.edudrive.persistence.Trajets;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -19,10 +24,23 @@ class PlanningPostgres extends PlanningJdbc {
     private final Reservations reservations;
     private final org.springframework.context.ApplicationEventPublisher evenements;
 
-    PlanningPostgres(JdbcClient jdbc, Reservations reservations, org.springframework.context.ApplicationEventPublisher evenements) {
+    private final JournalAudit journal;
+    private final ListeAttente file;
+    private final Synchronisations synchronisations;
+    private final Trajets trajets;
+    private final tools.jackson.databind.ObjectMapper json;
+
+    PlanningPostgres(JdbcClient jdbc, Reservations reservations, org.springframework.context.ApplicationEventPublisher evenements,
+                     JournalAudit journal, ListeAttente file, Synchronisations synchronisations, Trajets trajets,
+                     tools.jackson.databind.ObjectMapper json) {
         super(jdbc);
         this.evenements = evenements;
         this.reservations = reservations;
+        this.journal = journal;
+        this.file = file;
+        this.synchronisations = synchronisations;
+        this.trajets = trajets;
+        this.json = json;
     }
 
     @Override
@@ -59,6 +77,16 @@ class PlanningPostgres extends PlanningJdbc {
     }
 
     @Override
+    public List<Attente> attente(long creneau) {
+        return file.file(creneau).stream().map(ma.ensmr.edudrive.persistence.Attente::vue).toList();
+    }
+
+    @Override
+    public void rejoindre(long eleve, long creneau) {
+        file.inscrire(eleve,creneau,0);
+    }
+
+    @Override
     public void inviter(long eleve, long creneau) {
         jdbc.sql("""
                 INSERT INTO place_flash(eleve_id,creneau_id,expiration)
@@ -81,10 +109,12 @@ class PlanningPostgres extends PlanningJdbc {
 
     // Les opérations multi-créneaux (report, arbitrage...) sont exclusives.
     public void verrouiller() {
+        ContexteAudit.transmettre(jdbc);
         jdbc.sql("SELECT pg_advisory_xact_lock(31001)").query().listOfRows();
     }
 
     public void verrouillerReservation(long eleve, long creneau) {
+        ContexteAudit.transmettre(jdbc);
         jdbc.sql("SELECT pg_advisory_xact_lock_shared(31001)").query().listOfRows();
         jdbc.sql("SELECT eleve_id FROM forfait WHERE eleve_id = ? FOR UPDATE").param(eleve).query(Long.class).list();
         jdbc.sql("SELECT id FROM creneau WHERE id = ? FOR SHARE").param(creneau).query(Long.class).list();
@@ -300,11 +330,7 @@ class PlanningPostgres extends PlanningJdbc {
     private record PieceARevoir(long id, String nature, long revision, String motif) {}
 
     public void tracer(long auteur, String action, long cible, String detail) {
-        var contexte = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
-        String ip = contexte instanceof org.springframework.web.context.request.ServletRequestAttributes requete
-                ? requete.getRequest().getRemoteAddr() : null;
-        jdbc.sql("INSERT INTO audit (auteur_id,action,cible,motif,ip) VALUES (NULLIF(?,0),?,?,?,?::inet)")
-                .params(auteur, action, cible, detail).param(ip).update();
+        journal.tracer(auteur==0 ? null : auteur,action,cible,detail,ContexteAudit.ip(),null,null);
         if (FluxPlanning.CHANGEMENTS.contains(action)) evenements.publishEvent(new FluxPlanning.Changement(null));
     }
 
@@ -348,19 +374,13 @@ class PlanningPostgres extends PlanningJdbc {
     }
 
     public Optional<Operation> operation(long moniteur, String operationId) {
-        return jdbc.sql("""
-                SELECT (resultat->>'leconId')::bigint AS lecon_id, (resultat->>'revision')::bigint AS revision,
-                    resultat->>'contenu' AS contenu
-                FROM synchronisation WHERE utilisateur_id = ? AND operation_id = ? AND resultat->>'contenu' IS NOT NULL
-                """)
-                .params(moniteur,operationId).query(Operation.class).optional();
+        return synchronisations.operation(moniteur,operationId);
     }
 
     public void memoriser(long moniteur, String operationId, Operation op) {
-        jdbc.sql("""
-                INSERT INTO synchronisation (utilisateur_id,operation_id,resultat)
-                VALUES (?,?,jsonb_build_object('leconId',?::bigint,'revision',?::bigint,'contenu',?::text))
-                """).params(moniteur, operationId, op.leconId(), op.revision(), op.contenu()).update();
+        if (synchronisations.enregistrer(moniteur,operationId,json.writeValueAsString(op))!=1) {
+            throw ErreurApi.conflit("OPERATION_REUTILISEE","Identifiant déjà utilisé.","operationId");
+        }
     }
 
     public void noter(long id, int seance, int moniteur, String commentaire) {
@@ -406,11 +426,9 @@ class PlanningPostgres extends PlanningJdbc {
     }
 
     public List<Position> positions(long id) {
-        return jdbc.sql("""
-                SELECT p.instant AT TIME ZONE 'Africa/Casablanca' AS instant, latitude, longitude
-                FROM position_gps p JOIN suivi s USING (lecon_id)
-                WHERE lecon_id = ? AND s.retrait IS NULL AND p.instant >= s.consentement ORDER BY p.instant
-                """).param(id).query(Position.class).list();
+        var zone = java.time.ZoneId.of("Africa/Casablanca");
+        return trajets.parcours(id).stream().map(p -> new Position(
+                LocalDateTime.ofInstant(p.instant(),zone),p.latitude(),p.longitude())).toList();
     }
 
     public void enregistrer(long id, Position p) {

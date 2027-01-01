@@ -34,10 +34,14 @@ class FacteurController {
     record Activation(@NotBlank @Pattern(regexp="[0-9]{6}") String code) {}
 
     @PostMapping("/enrolement")
-    Facteurs.Inscription preparer(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody Confirmation demande) {
+    org.springframework.http.ResponseEntity<Facteurs.Inscription> preparer(
+            @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody Confirmation demande) {
         long id = Long.parseLong(jwt.getSubject());
         auth.confirmer(id,demande.motDePasse());
-        return facteurs.preparer(id);
+        var inscription = facteurs.preparer(id);
+        planning.tracer(id,"ENROLEMENT_TOTP",id,"Demande de remplacement");
+        return org.springframework.http.ResponseEntity.ok()
+                .cacheControl(org.springframework.http.CacheControl.noStore()).body(inscription);
     }
 
     @PostMapping("/activation")

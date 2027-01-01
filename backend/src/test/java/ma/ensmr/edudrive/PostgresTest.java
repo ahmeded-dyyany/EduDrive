@@ -128,6 +128,11 @@ class PostgresTest {
         assertThat(reserver("cycle").statut()).isEqualTo(200);
         assertThat(jdbc.queryForList("select statut from historique_lecon where lecon_id=? order by id",String.class,id))
                 .containsExactly("DEMANDEE","PLANIFIEE","CONFIRMEE");
+        assertThat(jdbc.queryForMap("""
+                SELECT auteur_id,host(ip) AS ip,avant->>'statut' AS ancien,apres->>'statut' AS nouveau
+                FROM audit WHERE cible=? AND action='MODIFICATION_RESERVATION' ORDER BY id DESC LIMIT 1
+                """,id)).containsEntry("auteur_id",101L).containsEntry("ip","127.0.0.1")
+                .containsEntry("ancien","PLANIFIEE").containsEntry("nouveau","CONFIRMEE");
         assertThatThrownBy(() -> jdbc.update("update reservation set statut='DEMANDEE' where id=?",id))
                 .isInstanceOf(DataAccessException.class);
         verifierDebit();
@@ -292,6 +297,35 @@ class PostgresTest {
     }
 
     @Test
+    void historiqueForfaitSecretariat() {
+        String secretaire = connexion("secretaire");
+        String route = "/eleves/101/forfait/mouvements";
+        assertThat(lire(secretaire,route).size()).isZero();
+        assertThat(reserver("historique").statut()).isEqualTo(201);
+        assertThat(post(secretaire,"/eleves/101/forfait/ajustements",
+                Map.of("minutes",30,"motif","Correction")).statut()).isEqualTo(200);
+        var historique = lire(secretaire,route);
+        assertThat(historique.size()).isEqualTo(2);
+        assertThat(historique.get(0).path("nature").asString()).isEqualTo("AJUSTEMENT");
+        assertThat(historique.get(0).path("auteurId").asLong()).isEqualTo(401);
+        assertThat(historique.get(0).path("minutes").asInt()).isEqualTo(30);
+        assertThat(historique.get(1).path("nature").asString()).isEqualTo("DEBIT");
+        assertThat(historique.get(1).path("minutes").asInt()).isEqualTo(-60);
+        assertThat(historique).isEqualTo(lire(jeton,"/moi/forfait/mouvements"));
+        assertThat(lire(secretaire,"/eleves/102/forfait/mouvements").size()).isZero();
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM audit WHERE action='LECTURE_FORFAIT' AND cible=101
+                AND auteur_id=401 AND ip IS NOT NULL
+                """,Integer.class)).isEqualTo(2);
+        for (String token : List.of(jeton,connexion("moniteur1"))) {
+            assertThat(client.get().uri(route).headers(h -> h.setBearerAuth(token))
+                    .exchange((req,res) -> res.getStatusCode().value()).intValue()).isEqualTo(403);
+        }
+        assertThat(client.get().uri("/eleves/99999/forfait/mouvements").headers(h -> h.setBearerAuth(secretaire))
+                .exchange((req,res) -> res.getStatusCode().value()).intValue()).isEqualTo(404);
+    }
+
+    @Test
     void compteEtAttribution() {
         var u = comptes.inscrireEleve("nouveau@demo.test", "Test", comptes.parId(101).orElseThrow().motDePasseHache());
         assertThat(u.actif()).isFalse();
@@ -307,6 +341,20 @@ class PostgresTest {
         assertThat(planning.soldes(false, null)).extracting(Planning.Forfait::eleveId).contains(u.id());
         assertThat(jdbc.queryForObject("select modele_id from forfait where eleve_id=?", Long.class, u.id())).isEqualTo(1L);
         assertThat(jdbc.queryForObject("select count(*) from audit where action='ATTRIBUTION'", Integer.class)).isEqualTo(1);
+        var attribution = jdbc.queryForMap("""
+                SELECT auteur_id,host(ip) AS ip,avant,apres->>'soldeMinutes' AS solde
+                FROM audit WHERE action='ATTRIBUTION' AND (apres->>'eleveId')::bigint=?
+                """,u.id());
+        assertThat(attribution).containsEntry("auteur_id",401L).containsEntry("ip","127.0.0.1")
+                .containsEntry("avant",null).containsEntry("solde","120");
+        var ajustement = post(secretaire,"/eleves/"+u.id()+"/forfait/ajustements",
+                Map.of("minutes",30,"motif","Correction de test"));
+        assertThat(ajustement.statut()).isEqualTo(200);
+        assertThat(jdbc.queryForMap("""
+                SELECT auteur_id,host(ip) AS ip,avant->>'soldeMinutes' AS ancien,apres->>'soldeMinutes' AS nouveau
+                FROM audit WHERE action='AJUSTEMENT' AND (apres->>'eleveId')::bigint=?
+                """,u.id())).containsEntry("auteur_id",401L).containsEntry("ip","127.0.0.1")
+                .containsEntry("ancien","120").containsEntry("nouveau","150");
     }
 
     @Test
@@ -565,10 +613,15 @@ class PostgresTest {
         assertThat(post(secretariat, "/plages/" + plage + "/decision", Map.of("accepter", true)).statut()).isEqualTo(200);
         assertThat(choisir(connexion("eleve2"), 505, "absent").statut()).isEqualTo(409);
         assertThat(lire(secretariat, "/lecons/" + id + "/remplacements").get(0).path("id").asLong()).isEqualTo(cible);
-        var choix = Map.of("initialId", 501, "creneauId", cible, "motif", "Remplacement");
+        var initial = lire(secretariat,"/lecons?eleveId=101").get(0);
+        assertThat(initial.path("id").asLong()).isEqualTo(id);
+        assertThat(initial.path("creneauId").asLong()).isEqualTo(501);
+        var choix = Map.of("initialId", initial.path("creneauId").asLong(), "creneauId", cible, "motif", "Remplacement");
         assertThat(post(secretariat, "/lecons/" + id + "/reaffectation", choix).statut()).isEqualTo(200);
         var agenda = lire(jeton, "/lecons?statut=CONFIRMEE&moniteurId=202&eleveId=101");
         assertThat(agenda.get(0).path("revision").asLong()).isOne();
+        assertThat(agenda.get(0).path("creneauId").asLong()).isEqualTo(cible);
+        assertThat(lire(secretariat,"/lecons?eleveId=101").get(0).path("creneauId").asLong()).isEqualTo(cible);
         assertThat(planning.forfait(101).orElseThrow().soldeMinutes()).isEqualTo(60);
         assertThat(planning.mouvements(101)).hasSize(1);
     }
@@ -786,6 +839,55 @@ class PostgresTest {
         String code = String.format("%06d",totp.generateOneTimePassword(cle,java.time.Instant.now()));
         String admin = post(null,"/auth/totp",Map.of("defiId",defi.corps().path("defiId").asString(),"code",code))
                 .corps().path("accessToken").asString();
+        assertThat(lire(admin,"/admin/permissions/roles").size()).isEqualTo(9);
+        var historique = "/eleves/101/forfait/mouvements";
+        String secretaireForfait = connexion("secretaire");
+        assertThat(client.get().uri(historique).headers(h -> h.setBearerAuth(admin))
+                .exchange((req,res) -> res.getStatusCode().value()).intValue()).isEqualTo(403);
+        String droitForfait = "/admin/permissions/secretariat/FORFAITS";
+        try {
+            client.put().uri(droitForfait).headers(h -> h.setBearerAuth(admin))
+                    .body(Map.of("actif",false)).retrieve().toBodilessEntity();
+            assertThat(client.get().uri(historique).headers(h -> h.setBearerAuth(secretaireForfait))
+                    .exchange((req,res) -> res.getStatusCode().value()).intValue()).isEqualTo(403);
+        } finally {
+            client.put().uri(droitForfait).headers(h -> h.setBearerAuth(admin))
+                    .body(Map.of("actif",true)).retrieve().toBodilessEntity();
+        }
+        var droitEleve = "/admin/permissions/roles/RESERVATION";
+        try {
+            client.put().uri(droitEleve).headers(h -> h.setBearerAuth(admin))
+                    .body(Map.of("actif",false)).retrieve().toBodilessEntity();
+            assertThat(reserver("droit-retire").statut()).isEqualTo(403);
+        } finally {
+            client.put().uri(droitEleve).headers(h -> h.setBearerAuth(admin))
+                    .body(Map.of("actif",true)).retrieve().toBodilessEntity();
+        }
+        var horaires = "/admin/horaires-connexion/MONITEUR";
+        try {
+            var heure = jdbc.queryForObject("select localtime",java.time.LocalTime.class);
+            String debut = heure.getHour()<12 ? "16:00" : "05:00";
+            String fin = heure.getHour()<12 ? "17:00" : "06:00";
+            client.put().uri(horaires).headers(h -> h.setBearerAuth(admin))
+                    .body(Map.of("debut",debut,"fin",fin)).retrieve().toBodilessEntity();
+            connexion("moniteur1");
+            assertThat(lire(admin,"/admin/audit?auteur=201&action=CONNEXION_HORS_HORAIRES").size()).isOne();
+        } finally {
+            client.delete().uri(horaires).headers(h -> h.setBearerAuth(admin)).retrieve().toBodilessEntity();
+        }
+        var motif = Map.of("motif","Vérification de l’audit");
+        assertThat(post(jeton,"/admin/comptes/102/suspension",motif).statut()).isEqualTo(403);
+        assertThat(post(admin,"/admin/comptes/102/suspension",motif).statut()).isEqualTo(204);
+        try {
+            var audit = lire(admin,"/admin/audit?auteur=402&action=MODIFICATION_UTILISATEUR").get(0);
+            assertThat(audit.path("cible").asLong()).isEqualTo(102);
+            assertThat(audit.path("ip").asString()).isEqualTo("127.0.0.1");
+            assertThat(json.readTree(audit.path("avant").asString()).path("actif").asBoolean()).isTrue();
+            assertThat(json.readTree(audit.path("apres").asString()).path("actif").asBoolean()).isFalse();
+            assertThat(audit.toString()).doesNotContain("hachage","motDePasse",motDePasse);
+        } finally {
+            assertThat(post(admin,"/admin/comptes/102/reactivation",motif).statut()).isEqualTo(204);
+        }
         client.put().uri("/admin/ecole").headers(h -> h.setBearerAuth(admin))
                 .body(Map.of("nom","Ecole","adresse","Casa","horaires",Map.of("lundi","09-17")))
                 .retrieve().toBodilessEntity();
@@ -797,6 +899,35 @@ class PostgresTest {
         var pdf = client.get().uri("/statistiques/rapport.pdf?periode=MOIS&date=2027-01-01")
                 .headers(h -> h.setBearerAuth(admin)).retrieve().body(byte[].class);
         assertThat(pdf).startsWith("%PDF".getBytes());
+        var incident = post(connexion("moniteur2"),"/lecons/700/signalements",
+                Map.of("nature","Pneus","gravite","MOYENNE","description","Usure"));
+        assertThat(incident.statut()).isEqualTo(201);
+        long incidentId = incident.corps().path("id").asLong();
+        var photo = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(8,8,java.awt.image.BufferedImage.TYPE_INT_RGB),"png",photo);
+        var fichier = new org.springframework.util.LinkedMultiValueMap<String, Object>();
+        var entetes = new org.springframework.http.HttpHeaders();
+        entetes.setContentType(org.springframework.http.MediaType.IMAGE_PNG);
+        entetes.setContentDispositionFormData("fichier","incident.png");
+        fichier.add("fichier",new org.springframework.http.HttpEntity<>(photo.toByteArray(),entetes));
+        String chemin = "/signalements/"+incidentId+"/photo";
+        client.put().uri(chemin).headers(h -> h.setBearerAuth(connexion("moniteur2")))
+                .body(fichier).retrieve().toBodilessEntity();
+        assertThat(client.get().uri(chemin).headers(h -> h.setBearerAuth(admin)).retrieve().body(byte[].class))
+                .isEqualTo(photo.toByteArray());
+        assertThat(client.get().uri(chemin).headers(h -> h.setBearerAuth(jeton))
+                .exchange((req,res) -> res.getStatusCode().value()).intValue()).isEqualTo(403);
+        String reparations = "/admin/vehicules/302/reparations";
+        assertThat(post(admin,reparations,Map.of("signalementId",incidentId,"description","Remplacement")).statut())
+                .isEqualTo(201);
+        assertThat(lire(admin,reparations).get(0).path("description").asString()).isEqualTo("Remplacement");
+        try {
+            assertThat(post(admin,"/vehicules/302/echeances",Map.of("nature","PNEUS","kmLimite",500)).statut())
+                    .isEqualTo(200);
+            assertThat(planning.notifications(402)).anyMatch(n -> n.message().contains("Entretien à prévoir"));
+        } finally {
+            jdbc.update("DELETE FROM entretien WHERE vehicule_id=302 AND nature='PNEUS'");
+        }
         var type = Map.of("nom","Perfectionnement", "categorie","B","durees",List.of(30,60));
         assertThat(post(jeton,"/admin/types-lecon",type).statut()).isEqualTo(403);
         assertThat(post(admin,"/admin/types-lecon",type).statut()).isEqualTo(201);
@@ -808,6 +939,7 @@ class PostgresTest {
         assertThat(post(admin,"/admin/competences",Map.of("nom","Créneau","domaine","D4")).statut()).isEqualTo(201);
         assertThat(lire(jeton,"/competences").toString()).contains("Créneau");
         assertThat(lire(admin,"/admin/comptes").toString()).doesNotContain("hachage");
+        assertThat(lire(admin,"/admin/comptes/101/roles").get(0).asString()).isEqualTo("ELEVE");
         var jour = planning.creneau(501).orElseThrow().debut().toLocalDate();
         assertThat(reserver("statistiques").statut()).isEqualTo(201);
         var stats = lire(admin,"/statistiques/detail?debut="+jour+"&fin="+jour);

@@ -14,7 +14,7 @@ public interface Trajets extends Repository<PositionGps, PositionGps.Cle> {
 
     @Query("""
             select p.id.instant,p.latitude,p.longitude from PositionGps p join p.lecon s
-            where p.id.leconId=:lecon and s.consentement is not null and s.retrait is null
+            where p.id.leconId=:lecon and p.id.instant>=s.consentement and s.retrait is null
             order by p.id.instant
             """)
     List<Point> parcours(long lecon);

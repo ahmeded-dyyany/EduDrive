@@ -36,7 +36,8 @@ class PlanningService {
 
     record VueLecon(long id, String type, LocalDateTime debut, int dureeMinutes, Statut statut,
                     long eleveId, String eleve, long moniteurId, String moniteur, long vehiculeId,
-                    String lieu, LocalDateTime debutReel, LocalDateTime finReelle, Long dureeReelleMinutes, long revision) {}
+                    String lieu, LocalDateTime debutReel, LocalDateTime finReelle, Long dureeReelleMinutes,
+                    long revision, long creneauId) {}
     record Statistiques(long lecons, long confirmees, long enCours, long terminees, long annulees, long absences,
                         long minutesPlanifiees, long minutesRealisees, java.util.Map<String,Long> parJourHeure) {}
 
@@ -45,7 +46,7 @@ class PlanningService {
         Long duree = l.finReelle() == null ? null : Duration.between(l.debutReel(), l.finReelle()).toMinutes();
         return new VueLecon(l.id(), c.type(), c.debut(), c.dureeMinutes(), l.statut(),
                 l.eleveId(), nom(l.eleveId()), c.moniteurId(), nom(c.moniteurId()),
-                c.vehiculeId(), c.lieu(), l.debutReel(), l.finReelle(), duree, l.revision());
+                c.vehiculeId(), c.lieu(), l.debutReel(), l.finReelle(), duree, l.revision(), c.id());
     }
 
     private String nom(long id) {

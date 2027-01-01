@@ -72,6 +72,12 @@ class PlanningH2 extends PlanningJdbc {
         sql("UPDATE edu_plage SET statut=?, decideur_id=? WHERE id=?").params(decision.name(), auteur, id).update();
     }
 
+    @Override
+    public void ajuster(long eleve, int minutes, String nature, long auteur, String motif) {
+        super.ajuster(eleve,minutes,nature,auteur,motif);
+        if (!nature.equals("ATTRIBUTION")) tracer(auteur,nature,eleve,motif);
+    }
+
     public void tracer(long auteur, String action, long cible, String detail) {
         sql("INSERT INTO edu_journal (auteur_id,action,cible,detail) VALUES (?,?,?,?)")
                 .params(auteur, action, cible, detail).update();

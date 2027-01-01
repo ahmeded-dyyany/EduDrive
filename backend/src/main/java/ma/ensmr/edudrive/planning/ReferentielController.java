@@ -23,8 +23,11 @@ class ReferentielController {
     private final Planning planning;
     private final QcmPostgres qcm;
     private final ExamensService examens;
+    private final ma.ensmr.edudrive.persistence.Roles roles;
 
-    ReferentielController(JdbcClient jdbc, Planning planning, QcmPostgres qcm, ExamensService examens) {
+    ReferentielController(JdbcClient jdbc, Planning planning, QcmPostgres qcm, ExamensService examens,
+                         ma.ensmr.edudrive.persistence.Roles roles) {
+        this.roles = roles;
         this.examens = examens;
         this.jdbc = jdbc;
         this.planning = planning;
@@ -42,7 +45,7 @@ class ReferentielController {
             @RequestParam(defaultValue="0") int page) {
         if (page<0) throw ErreurApi.refus("PAGE_INVALIDE","La page doit être positive ou nulle.","page");
         var lignes = jdbc.sql("""
-                SELECT id,auteur_id,action,cible,instant,host(ip) AS ip,avant::text,apres::text
+                SELECT id,auteur_id,action,cible,instant,motif,host(ip) AS ip,avant::text,apres::text
                 FROM audit WHERE (cast(:auteur AS bigint) IS NULL OR auteur_id=:auteur)
                 AND (cast(:action AS text) IS NULL OR action=:action)
                 AND (cast(:jour AS date) IS NULL OR instant::date=:jour)
@@ -51,6 +54,14 @@ class ReferentielController {
                 .param("decalage",50L*page).query().listOfRows();
         planning.tracer(Long.parseLong(jwt.getSubject()),"LECTURE_AUDIT",0,"Page "+page);
         return lignes;
+    }
+
+    @GetMapping("/admin/comptes/{id}/roles")
+    List<String> roles(@AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
+        var resultat = roles.duCompte(id);
+        if (resultat.isEmpty()) throw ErreurApi.introuvable("id");
+        planning.tracer(Long.parseLong(jwt.getSubject()),"LECTURE_ROLES",id,"Rôles du compte");
+        return resultat;
     }
 
     @GetMapping("/admin/comptes")

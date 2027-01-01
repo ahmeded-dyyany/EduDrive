@@ -26,7 +26,15 @@ class SessionsPostgres {
     void ouvrir(String session, long id, String renouvellement, Instant expiration) {
         jdbc.sql("INSERT INTO session_compte (id,utilisateur_id,empreinte,expiration) VALUES (?,?,?,?)")
                 .params(UUID.fromString(session), id, renouvellement, expiration.atOffset(ZoneOffset.UTC)).update();
-        jdbc.sql("INSERT INTO audit (auteur_id,action,cible) VALUES (?,'CONNEXION',?)").params(id,id).update();
+        String ip = ma.ensmr.edudrive.persistence.ContexteAudit.ip();
+        jdbc.sql("INSERT INTO audit (auteur_id,action,cible,ip) VALUES (?,'CONNEXION',?,?::inet)")
+                .params(id,id).param(ip).update();
+        jdbc.sql("""
+                INSERT INTO audit(auteur_id,action,cible,ip,motif)
+                SELECT u.id,'CONNEXION_HORS_HORAIRES',u.id,?::inet,u.role
+                FROM utilisateur u JOIN horaires_connexion h ON h.role=u.role
+                WHERE u.id=? AND (localtime<h.debut OR localtime>=h.fin)
+                """).param(ip).param(id).update();
     }
 
     void renouveler(String session, String ancien, String nouveau, Instant expiration) {

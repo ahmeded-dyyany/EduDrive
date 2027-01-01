@@ -2,7 +2,13 @@
 
 ## Vérifications de la version
 
-La suite Maven a exécuté 74 tests, dont 35 avec PostgreSQL 16, sans échec ni test ignoré. Les scénarios incluent la concurrence, le contrôle des rôles, les pièces administratives, le bilan signé, la file push, les statistiques et l’actualisation du planning. Les quatre tests de contrat Flutter et les 71 assertions de la collection Postman sur 54 requêtes ont réussi sur PostgreSQL d’essai. Le profil `livraison` a également été démarré deux fois sur une base isolée avec les mêmes clés de test. Le jeton d’accès et le QCM en cours ont été réutilisés après le redémarrage.
+La vérification Maven a exécuté 79 tests, dont 39 dans `PostgresTest` et un test de démarrage et de redémarrage du profil `livraison` sur PostgreSQL 16. Aucun échec, aucune erreur et aucun test ignoré. Le test de livraison vérifie l’enrôlement TOTP, la révocation de l’ancienne session et la reconnexion après redémarrage. Les essais utilisent une base isolée et des clés temporaires.
+
+Pour reproduire la vérification, démarrer Docker Desktop, ouvrir PowerShell dans `backend` et lancer `.\mvnw.cmd clean verify`. Vérifier le nombre de tests ignorés dans `target/surefire-reports`. Les tests PostgreSQL sont ignorés si Docker est indisponible.
+
+Les deux collections ont été rejouées par un client HTTP automatisé sur deux bases PostgreSQL neuves. La première a exécuté 54 requêtes et 71 assertions. Les deux premiers dossiers de la collection PostgreSQL ont exécuté 24 requêtes et 35 assertions. Le troisième dossier, consacré au changement du second facteur, est couvert par `LivraisonTest`. Swagger expose le contrat du profil actif sur `/v3/api-docs`.
+
+La mise à niveau d’une base de démonstration V17 vers V19 a préservé la réservation 700, le solde de 60 minutes de l’élève 104 et l’entrée d’audit créée avant la migration. Une seconde exécution Flyway a confirmé que la base était à jour.
 
 ## Exécution avec PostgreSQL
 
@@ -15,13 +21,16 @@ Depuis `backend`, lancer `.\mvnw.cmd clean verify` avec Docker Desktop démarré
 | `EDUDRIVE_DB_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Connexion JDBC à la base dédiée. Le compte de migration doit pouvoir installer `btree_gist`. |
 | `EDUDRIVE_JWT_PRIVEE`, `EDUDRIVE_JWT_PUBLIQUE` | Chemins des fichiers PEM RSA PKCS#8 et X.509 d’une même paire, au moins 2048 bits. Conserver les clés entre les redémarrages. |
 | `EDUDRIVE_ADMIN_CONTACT`, `EDUDRIVE_ADMIN_MOT_DE_PASSE` | Identifiants du premier administrateur. Retirer ces deux variables après initialisation. |
-| `EDUDRIVE_TOTP_SECRET` | Secret Base32 d’au moins 20 octets après décodage, à configurer dans l’application d’authentification de l’administrateur. |
+| `EDUDRIVE_COFFRE` | Clé distincte d’au moins 32 caractères pour chiffrer les secrets TOTP. La conserver hors du dépôt et la réutiliser à chaque démarrage. |
+| `EDUDRIVE_TOTP_SECRET` | Secret Base32 de 20 octets minimum pour initialiser le premier administrateur. Chaque administrateur supplémentaire utilise `EDUDRIVE_TOTP_<id>` lors de sa première initialisation. Retirer les secrets d’initialisation après le premier démarrage réussi. |
 | `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`, `EDUDRIVE_EXPEDITEUR` | SMTP authentifié avec STARTTLS, port 587 par défaut. |
 | `EDUDRIVE_PAGE_RECUPERATION` | URL HTTPS complète de `recuperation.html`. |
 | `EDUDRIVE_GOOGLE_CLIENT_ID` | Identifiant du client Google si la connexion Google est activée. |
-| `EDUDRIVE_VALIDEURPLAGES` | Rôle habilité à valider les indisponibilités, à fixer avec l’équipe. |
+| `EDUDRIVE_VALIDEURPLAGES` | Rôle habilité à valider les indisponibilités. Le profil `livraison` utilise `SECRETAIRE` par défaut. |
 
-Le [guide P3](../p3/Guide-P3.md) décrit la pile Docker de démonstration. La [collection Postman](../../backend/EduDrive-P1.postman_collection.json) suppose les identifiants et les créneaux de ce jeu de données. Utiliser une base d’essai distincte pour la rejouer.
+Le [guide P3](../p3/Guide-P3.md) décrit la pile Docker de démonstration. Pour tester une base PostgreSQL neuve, importer la [collection PostgreSQL](../../backend/EduDrive-PostgreSQL.postman_collection.json) dans Postman. Renseigner localement `baseUrl` et `motDePasse` avec la valeur de `EDUDRIVE_DEMO_PASSWORD`. Exécuter le premier dossier seul. Il teste les accès, la messagerie et une réservation annulée avec restitution des minutes. La [collection P1](../../backend/EduDrive-P1.postman_collection.json) couvre le scénario initial. Chaque collection nécessite sa propre base neuve.
+
+Pour le dossier administrateur, envoyer les requêtes une à une. Le code `codeTotp` doit être saisi pendant les 120 secondes du défi. Le dossier de remplacement du second facteur est réservé à une base de test en profil `livraison`. Le code du nouveau téléphone doit être confirmé dans les 5 minutes. L’activation invalide les sessions du compte.
 
 ## Mise en service
 
@@ -45,7 +54,16 @@ Le rôle `SECRETAIRE` reçoit une liste de catégories vide. Pour un nouveau mod
 
 | Fonction | Contrat |
 |---|---|
-| Créneaux | `GET /creneaux` conserve les champs existants et ajoute `moniteur`. La compatibilité est vérifiée à la consultation et à la confirmation. Les données historiques sans catégorie restent admises. |
+| Créneaux | `GET /creneaux` fournit le nom du moniteur. Les catégories renseignées de l’élève, de la leçon et du véhicule doivent correspondre. Si l’élève a choisi une boîte, elle doit correspondre à celle du véhicule. Le serveur vérifie les règles à la réservation et au report. |
+| Planning P4 | `GET /lecons` fournit `id` et `creneauId`. Utiliser le créneau courant comme `initialId` lors d’une réaffectation. Les deux dates `debut` et `fin` sont inclusives. |
+| Forfaits P4 | `GET /eleves/{eleveId}/forfait/mouvements` exige le droit `FORFAITS` du secrétariat. L’historique est trié par mouvement décroissant. Le [contrat P1](Contrat-P1.md) détaille les réponses. |
+| Cycle de vie | La réservation valide enchaîne `DEMANDEE`, `PLANIFIEE`, `CONFIRMEE` dans une transaction. La table `historique_lecon` conserve chaque transition. La confirmation est suivie de `EN_COURS`, `TERMINEE`, `ANNULEE` ou `ABSENT` selon l’action. |
+| Offres flash | `GET /moi/flash` liste les offres réservées au titulaire. Après libération tardive, les élèves admissibles en attente disposent de 10 minutes au maximum, jusqu’au départ. Le premier qui confirme via `POST /lecons` obtient la place. |
+| Messagerie | `GET/POST /moi/messages-dossier` pour l’élève et `GET/POST /dossiers/{id}/messages` pour le secrétariat. Corps du message `{"texte":"Pièce déposée"}`. |
+| École | `GET/PUT /admin/ecole` pour le nom, l’adresse et les horaires. `GET/PUT /admin/delai-reservation` pour le délai, avec `{"jours":2}` par défaut. |
+| Flotte | `PUT /signalements/{id}/photo` avec le champ multipart `fichier` pour le moniteur auteur. L’administrateur lit la photo par GET et gère les réparations via `GET/POST /admin/vehicules/{id}/reparations`. |
+| Rapports | `GET /statistiques/rapport.pdf?date=2027-01-01&periode=MOIS` produit un PDF à la demande. Les autres périodes sont `JOUR` et `SEMAINE`. |
+| Notifications | `GET/PUT /moi/preferences/types` permet de désactiver le push par famille, par exemple `{"famille":"MESSAGE","actif":false}`. |
 | Compétences | `GET /competences` retourne `domaine`, `intitule`, `nom`. L’administrateur ajoute une compétence par `POST /admin/competences` et peut la désactiver par `PUT /admin/competences/{nom}/etat` avec `{"actif":false}`. Les anciennes évaluations restent lisibles. |
 | Guichet | `POST /dossiers` reçoit `contact`, `motDePasse`, `modeleId` et `profil`. Exemple de profil `{"nom":"Sara","categorie":"B","boite":"MANUELLE","telephone":"0612345678"}`. L’inscription et le forfait sont atomiques. |
 | Recherche et profil | `GET /dossiers?recherche=Sara&page=0&taille=25`, `GET /dossiers/{id}`, `PUT /dossiers/{id}` et `GET/PUT /moi/profil`. Les champs facultatifs du profil sont remplacés lors du PUT. |
@@ -67,10 +85,24 @@ Le rôle `SECRETAIRE` reçoit une liste de catégories vide. Pour un nouveau mod
 
 ## Validation et relances
 
-Le rôle administrateur peut consulter `GET /admin/permissions/secretariat` et modifier un droit avec `PUT /admin/permissions/secretariat/{droit}` et le corps `{"actif":false}`. Les droits `AJUSTER_HEURES`, `DEROGATION`, `ANNONCE`, `ARBITRAGE` et `ANNULATION_EXCEPTIONNELLE` sont initialement accordés au secrétariat. Une révocation prend effet dès la prochaine requête, même pour un jeton existant. Les autres accès restent définis par rôle.
+L’administrateur consulte et modifie les droits du secrétariat via `GET /admin/permissions/secretariat` et `PUT /admin/permissions/secretariat/{droit}`. Les droits des autres profils sont accessibles par `GET /admin/permissions/roles` et `PUT /admin/permissions/roles/{droit}`. Le corps `{"actif":false}` révoque le droit dès la prochaine requête, même avec un jeton déjà émis.
+
+Les horaires de connexion sont facultatifs. L’administrateur configure une plage avec `PUT /admin/horaires-connexion/MONITEUR` et `{"debut":"08:00","fin":"18:00"}`. Une connexion hors plage en heure de Casablanca produit l’événement `CONNEXION_HORS_HORAIRES`. Le compteur des tentatives de connexion est conservé cinq minutes dans PostgreSQL. Le blocage intervient après cinq échecs sur la même fenêtre.
+
+Le point d’accès `GET /admin/comptes/{id}/roles` liste les rôles du compte. Le rôle principal du jeton reste la référence pour les autorisations. Les services PostgreSQL utilisent les dépôts `Roles`, `Permissions`, `JournalAudit`, `ListeAttente`, `Synchronisations`, `Trajets` et `Messagerie`. La lecture d’un fil de leçon tient compte de l’accès du secrétariat et des participants à la séance.
+
+### Contrôle du journal
+
+`GET /admin/audit` accepte les filtres `auteur`, `action`, `jour` et `page`. Le journal contient l’auteur, la date, la cible, le motif, l’IP du pair HTTP et les valeurs avant et après lorsqu’une modification suivie en possède. La migration V18 transmet le contexte à PostgreSQL pour la durée de la transaction. Les déclencheurs enregistrent les changements de compte, de planning et de forfait. L’événement métier et la modification technique peuvent avoir deux noms distincts, par exemple `SUSPENSION` et `MODIFICATION_UTILISATEUR`.
+
+À la création d’un forfait, `avant` vaut `null`. Pour un ajustement, l’audit conserve les deux soldes. La cible d’un mouvement est son identifiant. Son champ `apres.eleveId` identifie le titulaire. Une opération interne sans requête HTTP peut avoir une IP et un auteur absents. Les données techniques se vérifient dans `PostgresTest` avec les scénarios `compteEtAttribution`, `cycleAutomatiqueEtRejeu` et `configurationEtIndicateursAdministrateur`.
+
+### Relances
 
 Le serveur vérifie chaque heure les alertes de dossier incomplet et de solde épuisé. Après le délai `EDUDRIVE_RELANCE_HEURES` (24 heures par défaut), il vérifie à nouveau le dossier et le solde avant l’envoi d’un courriel. Une même alerte ne déclenche qu’une relance après livraison acceptée par le serveur SMTP.
 
 ## Limites à traiter avec l’équipe
 
-Le profil de livraison accepte l’activation par e-mail ou, avec Twilio configuré, par SMS. Le flux SSE et les notifications internes couvrent une application connectée. Le TOTP utilise un secret externe commun aux administrateurs. L’enrôlement individuel reste à compléter. Les codes de vérification et les défis TOTP sont temporaires. Les règles de conservation et le traitement des demandes de suppression doivent être arrêtés avant toute suppression effective. Le profil a été vérifié sur une base isolée avec des clés de test. La réception des courriels, des SMS et des push, l’authentification Google et la connexion sur le réseau de l’école nécessitent les paramètres réels du groupe. Les tests météo utilisent des réponses locales. Une demande de suppression reste en attente de traitement administratif.
+La réception réelle des e-mails, des SMS et des notifications push, la connexion Google et l’accès depuis le réseau de l’école exigent les paramètres du groupe. Les tests météo utilisent des réponses locales. Les défis TOTP et les codes d’activation sont temporaires.
+
+La route `POST /admin/demandes-donnees/{id}/decision` enregistre la décision motivée et avertit le titulaire. L’exécution d’une suppression acceptée exige une politique de conservation validée par l’école. Les rapports PDF sont générés à la demande.

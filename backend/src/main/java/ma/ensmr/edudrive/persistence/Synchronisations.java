@@ -10,6 +10,13 @@ import java.util.Optional;
 @Profile("postgres")
 public interface Synchronisations extends Repository<Synchronisation, Synchronisation.Cle> {
     @Query(value="""
+            SELECT (resultat->>'leconId')::bigint, (resultat->>'revision')::bigint, resultat->>'contenu'
+            FROM synchronisation WHERE utilisateur_id=:compte AND operation_id=:operation
+            AND resultat->>'contenu' IS NOT NULL
+            """,nativeQuery=true)
+    Optional<ma.ensmr.edudrive.planning.Planning.Operation> operation(long compte, String operation);
+
+    @Query(value="""
             select cast(resultat as text) from synchronisation
             where utilisateur_id=:compte and operation_id=:operation
             """, nativeQuery=true)

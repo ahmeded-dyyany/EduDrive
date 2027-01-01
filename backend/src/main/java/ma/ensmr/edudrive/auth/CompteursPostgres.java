@@ -23,8 +23,8 @@ class CompteursPostgres {
                 RETURNING nombre
                 """).params(action,identifiant).query(Integer.class).single();
         if (nombre==limite+1) {
-            jdbc.sql("INSERT INTO audit(action,cible,motif) VALUES ('BLOCAGE_TEMPORAIRE',0,?)")
-                    .param(action).update();
+            jdbc.sql("INSERT INTO audit(action,cible,motif,ip) VALUES ('BLOCAGE_TEMPORAIRE',0,?,?::inet)")
+                    .param(action).param(ma.ensmr.edudrive.persistence.ContexteAudit.ip()).update();
         }
         return nombre<=limite;
     }

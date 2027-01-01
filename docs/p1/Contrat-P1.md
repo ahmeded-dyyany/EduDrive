@@ -89,9 +89,11 @@ Réponse 201 à la création. Un envoi identique renvoie 200 avec le même ID, l
 
 `GET /lecons` retourne un tableau trié par heure de début. Les filtres `date`, `moniteurId` et `vehiculeId` sont facultatifs. L’élève voit ses propres leçons, le moniteur celles qui lui sont affectées et le secrétaire le calendrier global. Sur un tableau vide, afficher l’état « aucune leçon ».
 
+Le champ `id` identifie la leçon. Le champ `creneauId` identifie son créneau courant et change après un report ou une réaffectation. Pour réaffecter la leçon 701, lire les choix par `GET /lecons/701/remplacements`. Envoyer ensuite à `POST /lecons/701/reaffectation` le corps `{"initialId":501,"creneauId":1001,"motif":"Remplacement du moniteur"}`. Dans cet exemple, 501 est le créneau lu dans le planning et 1001 le créneau de remplacement sélectionné.
+
 ```json
 [{
-  "id":701,"type":"Circuit","debut":"2027-01-01T10:00:00","dureeMinutes":60,
+  "id":701,"creneauId":501,"type":"Circuit","debut":"2027-01-01T10:00:00","dureeMinutes":60,
   "statut":"CONFIRMEE","eleveId":101,"eleve":"Sara","moniteurId":201,"moniteur":"Amine",
   "vehiculeId":301,"lieu":"Circuit A","debutReel":null,"finReelle":null,"dureeReelleMinutes":null
 }]
@@ -134,12 +136,15 @@ Exemple de demande créée avant la décision.
 | S05 | `POST /eleves/{id}/forfait` | `{"modeleId":1}` → 201. Le serveur copie les paramètres du modèle. Une seconde attribution renvoie 409. |
 | S06 | `POST /eleves/{id}/forfait/prolongation` | `{"finValidite":"2027-06-30","motif":"Congé"}` → 200 si la date prolonge la validité. |
 | S07 | `POST /eleves/{id}/forfait/ajustements` | `{"minutes":30,"motif":"Correction"}` → 200. Une variation négative ordinaire ne peut pas créer un découvert. |
+| S07 | `GET /eleves/{id}/forfait/mouvements` | Historique de l’élève, du plus récent au plus ancien. Droit `FORFAITS` du secrétariat exigé. |
 | S08 | `POST /eleves/101/derogations` | `{"creneauId":506,"operationId":"demo-90","motif":"Accord exceptionnel"}` → 201 avec `manqueMinutes`. |
 | S09 | `GET /eleves/soldes?epuises=true&echeance=2027-03-01` | Filtres facultatifs, cumulables. `epuises=true` sélectionne les soldes inférieurs ou égaux à zéro. |
 
 La dérogation seule ne réserve rien. L’élève renvoie la même opération à `POST /lecons`. La décision couvre uniquement cet élève, ce créneau et cet identifiant. Le manque ne peut pas dépasser le montant autorisé. Exemple avec 60 minutes restantes et une leçon de 90 minutes, le solde résultant est **−30**. Ce choix de représentation du découvert est à valider avec l’équipe.
 
 **E24** · `GET /moi/forfait/mouvements` donne à l’élève son historique du plus récent au plus ancien. Les champs sont `leconId`, `nature`, `minutes`, `dateMouvement`, `auteurId` et `motif`. Un ajustement ou une prolongation peut avoir `leconId: null`. Un montant positif est un crédit et un montant négatif un débit. L’attribution initiale et la prolongation sont tracées avec une variation de zéro.
+
+Le secrétariat reçoit le même format avec `GET /eleves/101/forfait/mouvements`. La réponse est `[]` pour un forfait sans mouvement, HTTP 404 si le forfait est absent et HTTP 403 si l’accès est interdit. Chaque lecture autorisée est journalisée sous `LECTURE_FORFAIT`.
 
 ### Erreurs communes
 

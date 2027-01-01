@@ -1,0 +1,933 @@
+{
+  "info": {
+    "name": "EduDrive · PostgreSQL et livraison P1",
+    "description": "Exécuter un dossier à la fois. Le premier utilise la base de démonstration PostgreSQL neuve. Les deux autres exigent un code TOTP saisi manuellement. Les mots de passe et codes sont des variables locales à renseigner dans Postman. Ne pas partager les valeurs.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8080"
+    },
+    {
+      "key": "motDePasse",
+      "value": ""
+    },
+    {
+      "key": "adminContact",
+      "value": ""
+    },
+    {
+      "key": "adminMotDePasse",
+      "value": ""
+    },
+    {
+      "key": "codeTotp",
+      "value": ""
+    },
+    {
+      "key": "nouveauCode",
+      "value": ""
+    },
+    {
+      "key": "eleve",
+      "value": ""
+    },
+    {
+      "key": "secretaire",
+      "value": ""
+    },
+    {
+      "key": "admin",
+      "value": ""
+    },
+    {
+      "key": "defi",
+      "value": ""
+    },
+    {
+      "key": "lecon",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1 · Intégration sur PostgreSQL de démonstration",
+      "description": "Renseigner motDePasse avec EDUDRIVE_DEMO_PASSWORD. Exécuter sur un nouveau volume de démonstration. Le scénario écrit un message et réserve puis annule le créneau 501.",
+      "item": [
+        {
+          "name": "Élève",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/connexion",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contact\": \"eleve1@demo.test\",\n  \"motDePasse\": \"{{motDePasse}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.collectionVariables.set('eleve',pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Secrétaire",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/connexion",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contact\": \"secretaire@demo.test\",\n  \"motDePasse\": \"{{motDePasse}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.collectionVariables.set('secretaire',pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Offres de l’élève",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/creneaux",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{eleve}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Créneau 501 avec moniteur', () => pm.expect(pm.response.json().some(c => c.id === 501 && c.moniteur)).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Offres flash",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/moi/flash",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{eleve}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Aucune invitation initiale', () => pm.expect(pm.response.json()).to.have.lengthOf(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Préférences push",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/moi/preferences/types",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{eleve}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Messages activés', () => pm.expect(pm.response.json().MESSAGE).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Message de dossier",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/moi/messages-dossier",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{eleve}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"texte\": \"Pièce déposée\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Auteur élève', () => pm.expect(pm.response.json().auteurId).to.eql(101));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lecture au secrétariat",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/dossiers/101/messages",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{secretaire}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Message reçu', () => pm.expect(pm.response.json().some(m => m.texte === 'Pièce déposée')).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refus de lecture du journal",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/audit",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{eleve}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Réserver 60 minutes",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/lecons",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{eleve}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"creneauId\": 501,\n  \"moniteurId\": 201,\n  \"vehiculeId\": 301,\n  \"dureeMinutes\": 60,\n  \"operationId\": \"p1-postgres-501\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Solde de 60 minutes', () => pm.expect(pm.response.json().soldeMinutes).to.eql(60));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set('lecon',pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Planning du secrétariat · Créneau courant",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/lecons?eleveId=101&statut=CONFIRMEE",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{secretaire}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Créneau 501', () => pm.expect(pm.response.json()[0].creneauId).to.eql(501));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Historique du forfait · Débit",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/eleves/101/forfait/mouvements",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{secretaire}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Débit de 60 minutes', () => pm.expect(pm.response.json()[0].minutes).to.eql(-60));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Annuler avant 24 heures",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/lecons/{{lecon}}/annulation",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{eleve}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Solde rétabli à 120 minutes', () => pm.expect(pm.response.json().soldeMinutes).to.eql(120));",
+                  "pm.collectionVariables.unset('lecon');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Historique du forfait · Remboursement",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/eleves/101/forfait/mouvements",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{secretaire}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Remboursement avant le débit', () => pm.expect(pm.response.json().map(m => m.minutes)).to.eql([60,-60]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Déconnexion élève",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/deconnexion",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{eleve}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));",
+                  "pm.collectionVariables.unset('eleve');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Déconnexion secrétaire",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/deconnexion",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{secretaire}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));",
+                  "pm.collectionVariables.unset('secretaire');"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2 · Administration avec TOTP",
+      "description": "Envoyer chaque requête manuellement. Utiliser le contact et le mot de passe admin. Après la connexion, saisir le code courant dans codeTotp et envoyer le défi dans les 120 secondes. La dernière requête ferme la session. Pour le dossier 3, garder la session ouverte.",
+      "item": [
+        {
+          "name": "Connexion administrateur",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/connexion",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contact\": \"{{adminContact}}\",\n  \"motDePasse\": \"{{adminMotDePasse}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 202', () => pm.response.to.have.status(202));",
+                  "if (pm.response.code === 202) pm.collectionVariables.set('defi',pm.response.json().defiId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Vérifier le code TOTP",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/totp",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"defiId\": \"{{defi}}\",\n  \"code\": \"{{codeTotp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.collectionVariables.set('admin',pm.response.json().accessToken);",
+                  "pm.collectionVariables.unset('defi');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "École",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/ecole",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Délai de réservation",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/delai-reservation",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Permissions",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/permissions/roles",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Horaires de connexion",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/horaires-connexion",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Audit de connexion",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/audit?action=CONNEXION",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rapport PDF mensuel",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/statistiques/rapport.pdf?periode=MOIS&date=2027-01-01",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Document PDF', () => pm.expect(pm.response.headers.get('Content-Type').includes('application/pdf')).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Déconnexion administrateur",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/deconnexion",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));",
+                  "pm.collectionVariables.unset('admin');"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3 · Changer le second facteur sur livraison",
+      "description": "Seulement sur une base de test avec le profil livraison. Garder la session du dossier 2 ouverte. Scanner l’URI avec l’application TOTP, saisir le nouveau code dans nouveauCode et confirmer dans les 5 minutes. Cette action révoque les sessions. Ne pas conserver l’URI dans un export.",
+      "item": [
+        {
+          "name": "Préparer un nouveau facteur",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/admin/totp/enrolement",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"motDePasse\": \"{{adminMotDePasse}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Activer le nouveau facteur",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/admin/totp/activation",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{nouveauCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));",
+                  "pm.collectionVariables.unset('admin');"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

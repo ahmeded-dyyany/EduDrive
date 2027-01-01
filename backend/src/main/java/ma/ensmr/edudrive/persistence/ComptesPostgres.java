@@ -97,6 +97,7 @@ class ComptesPostgres implements Comptes {
     }
 
     private Utilisateur verrouiller(long id) {
+        ContexteAudit.transmettre(jdbc);
         return utilisateurs.verrouiller(id).orElseThrow(() -> ErreurApi.introuvable("id"));
     }
 
