@@ -59,6 +59,13 @@ abstract class PlanningJdbc implements Planning {
         return jdbc.sql(requete(texte));
     }
 
+    public List<Competence> competences() {
+        return sql("""
+                SELECT c.domaine, d.intitule, c.nom FROM edu_competence c
+                JOIN edu_domaine d ON d.code = c.domaine WHERE c.active ORDER BY c.domaine, c.nom
+                """).query(Competence.class).list();
+    }
+
     public List<Creneau> creneaux() {
         return sql(CRENEAUX + " ORDER BY c.debut, c.id").query(CRENEAU).list();
     }

@@ -158,7 +158,9 @@ La dérogation seule ne réserve rien. L’élève renvoie la même opération �
 | 500 | Signaler une erreur serveur. Si la réponse est incertaine, garder le même identifiant d’opération pour une nouvelle tentative. |
 | 503 | Signaler une configuration TOTP manquante au responsable de la démo. |
 
-## P3 · Persistance à raccorder
+## P3 · Persistance et intégration
+
+Le [guide de livraison](Livraison-P1.md) détaille le contrat PostgreSQL actuel et les nouvelles routes. Les besoins ci-dessous décrivent le travail d’intégration initial.
 
 Les interfaces [Comptes](../../backend/src/main/java/ma/ensmr/edudrive/auth/Comptes.java) et [Planning](../../backend/src/main/java/ma/ensmr/edudrive/planning/Planning.java) donnent les signatures utilisées par le service. Les classes `ComptesDemo` et `PlanningH2` fournissent les données locales. Les tables `p1_*` servent uniquement à la démonstration. Les entités et repositories JPA définitifs relèvent de P3.
 
@@ -176,4 +178,4 @@ Les interfaces [Comptes](../../backend/src/main/java/ma/ensmr/edudrive/auth/Comp
 
 Les comptes et les sessions de démonstration sont en mémoire. Le profil local utilise une clé JWT éphémère, un secret TOTP préconfiguré et un verrou global H2. Le secrétariat peut compléter les créneaux initiaux. Le délai de deux jours est calculé à partir de l’heure locale de l’école et la durée vient du créneau enregistré.
 
-Les notifications sont consultables par requête HTTP. Restent notamment à intégrer les SMS réels, le push, la diffusion temps réel, les rôles dynamiques, l’enrôlement TOTP individuel et le stockage durable des documents.
+Le profil PostgreSQL ajoute le flux SSE et le stockage des pièces et des bilans signés. Les SMS et le push utilisent des fournisseurs configurables. Les rôles dynamiques et l’enrôlement TOTP individuel restent à intégrer.

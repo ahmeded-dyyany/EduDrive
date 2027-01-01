@@ -27,10 +27,10 @@ class ReservationController {
                    @Positive int dureeMinutes, @NotBlank @Pattern(regexp = "[a-zA-Z0-9_-]{1,80}") String operationId) {}
 
     @GetMapping("/creneaux")
-    List<Planning.Creneau> disponibilites(@AuthenticationPrincipal Jwt jwt,
+    List<ReservationService.Offre> disponibilites(@AuthenticationPrincipal Jwt jwt,
             @RequestParam(required = false) LocalDate date, @RequestParam(required = false) Long moniteurId,
             @RequestParam(required = false) String type, @RequestParam(required = false) Integer dureeMinutes) {
-        return service.disponibles(Long.parseLong(jwt.getSubject()), date, moniteurId, type, dureeMinutes);
+        return service.offres(Long.parseLong(jwt.getSubject()), date, moniteurId, type, dureeMinutes);
     }
 
     @GetMapping("/creneaux/suggestions")

@@ -17,9 +17,11 @@ import java.util.stream.Collectors;
 @Profile("postgres")
 class PlanningPostgres extends PlanningJdbc {
     private final Reservations reservations;
+    private final org.springframework.context.ApplicationEventPublisher evenements;
 
-    PlanningPostgres(JdbcClient jdbc, Reservations reservations) {
+    PlanningPostgres(JdbcClient jdbc, Reservations reservations, org.springframework.context.ApplicationEventPublisher evenements) {
         super(jdbc);
+        this.evenements = evenements;
         this.reservations = reservations;
     }
 
@@ -73,12 +75,41 @@ class PlanningPostgres extends PlanningJdbc {
         return complet ? ErreurApi.conflit("LIEU_OCCUPE", "La capacité du lieu est atteinte.", "lieu") : null;
     }
 
+    @Override
+    public Optional<Long> referent(long eleve) {
+        return jdbc.sql("SELECT referent_id FROM eleve WHERE id = ? AND referent_id IS NOT NULL")
+                .param(eleve).query(Long.class).optional();
+    }
+
+    // Les données historiques sans catégorie ou sans habilitation restent utilisables.
+    private static final String COMPATIBILITE = """
+            (e.categorie IS NULL OR t.categorie IS NULL OR e.categorie = t.categorie)
+            AND (voiture.categorie IS NULL OR t.categorie IS NULL OR voiture.categorie = t.categorie)
+            AND (e.categorie IS NULL OR voiture.categorie IS NULL OR e.categorie = voiture.categorie)
+            AND (e.boite IS NULL OR e.boite = voiture.boite)
+            AND (coalesce(t.categorie, e.categorie, voiture.categorie) IS NULL
+                OR NOT EXISTS (SELECT 1 FROM habilitation h WHERE h.moniteur_id = c.moniteur_id)
+                OR EXISTS (SELECT 1 FROM habilitation h WHERE h.moniteur_id = c.moniteur_id
+                    AND h.categorie = coalesce(t.categorie, e.categorie, voiture.categorie)))
+            """;
+
+    public boolean compatible(long eleve, Creneau c) {
+        return jdbc.sql("""
+                SELECT %s FROM eleve e JOIN creneau c ON c.id = ?
+                JOIN type_lecon t ON t.nom = c.type_lecon JOIN vehicule voiture ON voiture.id = c.vehicule_id
+                WHERE e.id = ?
+                """.formatted(COMPATIBILITE)).params(c.id(), eleve).query(Boolean.class).optional().orElse(false);
+    }
+
     public List<Creneau> offres(long eleve, LocalDateTime minimum, LocalDate date, Long moniteur,
                                 String type, Integer duree) {
         return sql(CRENEAUX + """
                 JOIN lieu site ON site.nom = c.lieu
+                JOIN eleve e ON e.id = :eleve JOIN type_lecon t ON t.nom = c.type_lecon
+                JOIN vehicule voiture ON voiture.id = c.vehicule_id
                 WHERE (site.capacite IS NULL OR pic_lieu(c.lieu, tsrange(c.debut,
                     c.debut + c.duree_minutes * interval '1 minute', '[)'), NULL) < site.capacite)
+                  AND (%s)
                   AND c.valide AND v.disponible AND c.debut >= :minimum
                   AND c.debut >= :debut AND c.debut < :fin
                   AND (:moniteur::bigint IS NULL OR c.moniteur_id = :moniteur)
@@ -89,7 +120,7 @@ class PlanningPostgres extends PlanningJdbc {
                         AND r.plage && tsrange(c.debut, c.debut + c.duree_minutes * interval '1 minute', '[)')
                         AND (r.eleve_id = :eleve OR r.moniteur_id = c.moniteur_id OR r.vehicule_id = c.vehicule_id))
                 ORDER BY c.debut, c.id
-                """).param("minimum", minimum).param("debut", debut(date)).param("fin", fin(date))
+                """.formatted(COMPATIBILITE)).param("minimum", minimum).param("debut", debut(date)).param("fin", fin(date))
                 .param("moniteur", moniteur).param("type", type).param("duree", duree)
                 .param("eleve", eleve).query(CRENEAU).list();
     }
@@ -150,6 +181,13 @@ class PlanningPostgres extends PlanningJdbc {
     }
 
     public long publier(Creneau c) {
+        if (jdbc.sql("""
+                SELECT 1 FROM type_lecon t JOIN vehicule v ON v.id=?
+                JOIN habilitation h ON h.categorie=t.categorie AND h.moniteur_id=?
+                WHERE t.nom=? AND v.categorie=t.categorie
+                """).params(c.vehiculeId(),c.moniteurId(),c.type()).query(Integer.class).optional().isEmpty()) {
+            throw ErreurApi.refus("CATEGORIE_INCOMPATIBLE", "Vérifiez le véhicule et les habilitations du moniteur.", "type");
+        }
         if (jdbc.sql("SELECT 1 FROM duree_autorisee WHERE type_lecon = ? AND minutes = ?")
                 .params(c.type(), c.dureeMinutes()).query(Integer.class).optional().isEmpty()) {
             throw ErreurApi.refus("TYPE_INVALIDE", "Vérifiez le type de conduite et la durée.", "type");
@@ -185,9 +223,59 @@ class PlanningPostgres extends PlanningJdbc {
                 .params(decision == Decision.ACCEPTEE ? "VALIDEE" : decision.name(), auteur, id).update();
     }
 
+    public void rappelerPieces(LocalDate date, int jours) {
+        var incomplets = jdbc.sql("""
+                SELECT e.id, n.nature, coalesce(d.revision,0) AS revision,
+                    CASE WHEN d.statut = 'EXPIRE' OR d.expiration < :date THEN 'EXPIREE'
+                         WHEN d.expiration <= :limite THEN 'ECHEANCE'
+                         ELSE 'MANQUANTE' END AS motif
+                FROM eleve e JOIN utilisateur u ON u.id=e.id
+                CROSS JOIN (VALUES ('IDENTITE'),('CERTIFICAT_MEDICAL'),('PHOTO'),('JUSTIFICATIF')) n(nature)
+                LEFT JOIN document d ON d.eleve_id=e.id AND d.nature=n.nature AND d.lecon_id IS NULL
+                WHERE u.actif AND (d.id IS NULL OR d.statut IN ('MANQUANT','EXPIRE') OR d.expiration <= :limite)
+                """).param("date",date).param("limite",date.plusDays(jours))
+                .query((rs,i) -> new PieceARevoir(rs.getLong("id"),rs.getString("nature"),
+                        rs.getLong("revision"),rs.getString("motif"))).list();
+        for (var p : incomplets) {
+            String cle = "DOSSIER-" + p.nature() + "-" + p.revision() + "-" + p.motif();
+            String message = switch (p.motif()) {
+                case "ECHEANCE" -> "Pièce bientôt expirée";
+                case "EXPIREE" -> "Pièce expirée";
+                default -> "Pièce manquante";
+            };
+            alerter(p.id(),cle,message + " · " + p.nature() + ". Contactez le secrétariat.");
+        }
+    }
+
+    private record PieceARevoir(long id, String nature, long revision, String motif) {}
+
     public void tracer(long auteur, String action, long cible, String detail) {
         jdbc.sql("INSERT INTO audit (auteur_id,action,cible,motif) VALUES (NULLIF(?,0),?,?,?)")
                 .params(auteur, action, cible, detail).update();
+        if (FluxPlanning.CHANGEMENTS.contains(action)) evenements.publishEvent(new FluxPlanning.Changement(null));
+    }
+
+    @Override
+    public List<Notification> notifications(long destinataireId) {
+        return jdbc.sql("""
+                SELECT id,lecon_id,message,date_envoi,lue_le IS NOT NULL AS lue
+                FROM notification WHERE destinataire_id=? ORDER BY id DESC
+                """).param(destinataireId).query(Notification.class).list();
+    }
+
+    @Override
+    public void notifier(long destinataireId, long leconId, String message) {
+        super.notifier(destinataireId, leconId, message);
+        evenements.publishEvent(new FluxPlanning.Changement(destinataireId));
+    }
+
+    @Override
+    public void alerter(long dest, String cle, String message) {
+        if (jdbc.sql("INSERT INTO alerte (destinataire,cle) VALUES (?,?) ON CONFLICT DO NOTHING")
+                .params(dest,cle).update() == 1) {
+            jdbc.sql("INSERT INTO notification (destinataire_id,message) VALUES (?,?)").params(dest,message).update();
+            evenements.publishEvent(new FluxPlanning.Changement(dest));
+        }
     }
 
     public List<Journal> journal(int page, int taille) {
@@ -302,7 +390,10 @@ class PlanningPostgres extends PlanningJdbc {
     }
 
     public void evaluer(Evaluation e) {
-        if (jdbc.sql("SELECT nom FROM competence WHERE nom = ?").param(e.competence()).query(String.class).optional().isEmpty()) {
+        if (jdbc.sql("SELECT lecon_id FROM bilan_signe WHERE lecon_id=?").param(e.leconId()).query(Long.class).optional().isPresent()) {
+            throw ErreurApi.conflit("BILAN_SIGNE", "Le bilan signé est figé.", "leconId");
+        }
+        if (jdbc.sql("SELECT nom FROM competence WHERE nom = ? AND active").param(e.competence()).query(String.class).optional().isEmpty()) {
             throw ErreurApi.refus("COMPETENCE_INCONNUE", "Choisissez une compétence du référentiel.", "competence");
         }
         super.evaluer(e);

@@ -20,7 +20,7 @@ import java.util.UUID;
 
 @Service
 @Profile("p1")
-class Authentification {
+public class Authentification {
     private final Comptes comptes;
     private final LimitesAuth limites;
     private final PasswordEncoder encoder;
@@ -54,7 +54,7 @@ class Authentification {
         return terminer(compte);
     }
 
-    void confirmer(long id, String motDePasse) {
+    public void confirmer(long id, String motDePasse) {
         verifierMotDePasse(comptes.parId(id).orElseThrow(ErreurApi::authentification),
                 Long.toString(id), motDePasse);
     }

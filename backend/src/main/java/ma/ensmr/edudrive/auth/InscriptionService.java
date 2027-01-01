@@ -19,7 +19,7 @@ import org.springframework.web.util.UriUtils;
 
 @Service
 @Profile("p1")
-class InscriptionService {
+public class InscriptionService {
     private static final int VALIDITE = 600;
     private static final int ESSAIS = 5;
     private final SecureRandom aleatoire = new SecureRandom();
@@ -48,7 +48,7 @@ class InscriptionService {
         this.canal = canal;
     }
 
-    static String contact(String saisie) {
+    public static String contact(String saisie) {
         String valeur = saisie.strip().toLowerCase(Locale.ROOT);
         if (valeur.matches("^[a-z0-9_+.'%-]+@[a-z0-9.-]+\\.[a-z]{2,63}$")
                 && !valeur.contains("..") && !valeur.startsWith(".") && !valeur.contains(".@")
@@ -59,7 +59,7 @@ class InscriptionService {
         throw ErreurApi.refus("CONTACT_INVALIDE", "Indiquez un e-mail ou un téléphone valide.", "contact");
     }
 
-    private String hacher(String motDePasse) {
+    public String hacher(String motDePasse) {
         if (motDePasse.codePointCount(0, motDePasse.length()) < 8 || motDePasse.getBytes(StandardCharsets.UTF_8).length > 72
                 || motDePasse.codePoints().noneMatch(Character::isUpperCase)
                 || motDePasse.codePoints().noneMatch(Character::isDigit)
@@ -70,6 +70,7 @@ class InscriptionService {
         return encoder.encode(motDePasse);
     }
 
+    @org.springframework.transaction.annotation.Transactional
     synchronized Envoi inscrire(String saisie, String nom, String motDePasse) {
         String contact = contact(saisie);
         var compte = comptes.inscrireEleve(contact, nom.strip(), hacher(motDePasse));
@@ -106,19 +107,21 @@ class InscriptionService {
             aleatoire.nextBytes(octets);
             jeton = Base64.getUrlEncoder().withoutPadding().encodeToString(octets);
         }
-        codes.put(contact, new Code(id, motif, valeur, jeton, horloge.instant().plusSeconds(VALIDITE), 0));
+        var code = new Code(id, motif, valeur, jeton, horloge.instant().plusSeconds(VALIDITE), 0);
         if (jeton == null) {
             canal.envoyer(contact, motif.name(), valeur);
         } else {
             String lien = page + "#contact=" + UriUtils.encode(contact, StandardCharsets.UTF_8) + "&jeton=" + jeton;
             canal.recuperer(contact, valeur, lien);
         }
+        codes.put(contact, code);
     }
 
     synchronized void activer(String saisie, String valeur) {
         comptes.activer(consommer(contact(saisie), valeur, Motif.ACTIVATION));
     }
 
+    @org.springframework.transaction.annotation.Transactional
     synchronized void reinitialiser(String saisie, String valeur, String motDePasse) {
         String hachage = hacher(motDePasse);
         long id = consommer(contact(saisie), valeur, Motif.REINITIALISATION);

@@ -19,9 +19,11 @@ class PreparationService {
     private final Planning planning;
     private final ExamensService qcm;
     private final Clock horloge;
+    private final QcmPostgres stockage;
     private volatile Bareme bareme = new Bareme(40,25,10,25,80,1200);
 
-    PreparationService(Planning planning, ExamensService qcm, Clock horloge, @Value("${edudrive.zone}") String zone) {
+    PreparationService(Planning planning, ExamensService qcm, Clock horloge, Optional<QcmPostgres> stockage, @Value("${edudrive.zone}") String zone) {
+        this.stockage = stockage.orElse(null);
         this.planning = planning;
         this.qcm = qcm;
         this.horloge = horloge.withZone(ZoneId.of(zone));
@@ -33,12 +35,13 @@ class PreparationService {
                 || b.seuil()<1 || b.seuil()>100 || b.objectifMinutes()<1) {
             throw ErreurApi.refus("BAREME_INVALIDE","Poids positifs ou nuls de somme 100, seuil de 1 à 100 et durée positive.",null);
         }
-        bareme = b;
+        if (stockage != null) stockage.regler("preparation", b);
+        else bareme = b;
         return b;
     }
 
     Score calculer(long eleve) {
-        var b = bareme;
+        var b = stockage == null ? bareme : stockage.parametre("preparation", Bareme.class);
         var niveaux = new TreeMap<String,Integer>(String.CASE_INSENSITIVE_ORDER);
         planning.evaluations(eleve).stream().filter(e -> e.niveau()>0)
                 .forEach(e -> niveaux.put(e.competence(),e.niveau()));

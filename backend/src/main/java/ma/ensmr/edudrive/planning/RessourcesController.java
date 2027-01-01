@@ -205,6 +205,7 @@ class RessourcesController {
         return planning.creneaux().stream().filter(Creneau::disponible)
                 .filter(c -> memeSeance(l.creneau(), c) && compatibles.contains(c.vehiculeId()))
                 .filter(c -> reservations.moniteurDisponible(c, plages))
+                .filter(c -> planning.compatible(l.eleveId(), c))
                 .filter(c -> planning.conflit(c, l.eleveId(), id) == null).toList();
     }
 

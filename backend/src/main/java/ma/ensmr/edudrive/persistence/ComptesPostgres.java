@@ -19,6 +19,10 @@ import java.util.Optional;
 @Profile("postgres")
 interface Utilisateurs extends JpaRepository<Utilisateur, Long> {
     Optional<Utilisateur> findByContact(String contact);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select u from Utilisateur u where u.id=:id")
+    Optional<Utilisateur> verrouiller(long id);
 }
 
 @Repository
@@ -33,6 +37,7 @@ class ComptesPostgres implements Comptes {
     }
 
     @Bean
+    @Profile("!livraison")
     ApplicationRunner initialiserDemo(PasswordEncoder encoder,
             @Value("${EDUDRIVE_DEMO_PASSWORD:}") String motDePasse) {
         return args -> {
@@ -91,26 +96,31 @@ class ComptesPostgres implements Comptes {
         return u.compte();
     }
 
+    private Utilisateur verrouiller(long id) {
+        return utilisateurs.verrouiller(id).orElseThrow(() -> ErreurApi.introuvable("id"));
+    }
+
     @Transactional
     public void activer(long id) {
-        if (jdbc.sql("UPDATE utilisateur SET actif = true WHERE id = ? AND NOT suspendu")
-                .param(id).update() == 0) throw ErreurApi.interdit();
+        var utilisateur = verrouiller(id);
+        if (utilisateur.suspendu) throw ErreurApi.interdit();
+        utilisateur.actif = true;
     }
 
     @Transactional
     public void suspendre(long id) {
-        if (jdbc.sql("UPDATE utilisateur SET actif = false, suspendu = true WHERE id = ? AND actif")
-                .param(id).update() == 0) {
-            throw ErreurApi.conflit("COMPTE_INACTIF", "Ce compte est déjà inactif.", "id");
-        }
+        var utilisateur = verrouiller(id);
+        if (!utilisateur.actif) throw ErreurApi.conflit("COMPTE_INACTIF", "Ce compte est déjà inactif.", "id");
+        utilisateur.actif = false;
+        utilisateur.suspendu = true;
     }
 
     @Transactional
     public void reactiver(long id) {
-        if (jdbc.sql("UPDATE utilisateur SET actif = true, suspendu = false WHERE id = ? AND suspendu")
-                .param(id).update() == 0) {
-            throw ErreurApi.conflit("COMPTE_NON_SUSPENDU", "Ce compte n’est pas suspendu.", "id");
-        }
+        var utilisateur = verrouiller(id);
+        if (!utilisateur.suspendu) throw ErreurApi.conflit("COMPTE_NON_SUSPENDU", "Ce compte n’est pas suspendu.", "id");
+        utilisateur.actif = true;
+        utilisateur.suspendu = false;
     }
 
     @Transactional

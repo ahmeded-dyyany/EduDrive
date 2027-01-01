@@ -14,6 +14,7 @@ class Utilisateur {
     String nom;
     String hachage;
     boolean actif;
+    boolean suspendu;
     @Enumerated(EnumType.STRING)
     Compte.Role role;
 

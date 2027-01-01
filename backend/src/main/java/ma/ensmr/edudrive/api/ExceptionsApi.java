@@ -43,7 +43,13 @@ class ExceptionsApi {
         return saisie(e.getName());
     }
 
-    @ExceptionHandler({HttpMessageNotReadableException.class, ServletRequestBindingException.class})
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    ResponseEntity<ErreurApi.Corps> tailleDepassee() {
+        return ResponseEntity.status(413).body(new ErreurApi.Corps("FICHIER_TROP_VOLUMINEUX", "Limite de 5 Mo.", "fichier"));
+    }
+
+    @ExceptionHandler({HttpMessageNotReadableException.class, ServletRequestBindingException.class,
+            org.springframework.web.multipart.support.MissingServletRequestPartException.class})
     ResponseEntity<ErreurApi.Corps> invalide() {
         return saisie(null);
     }

@@ -156,13 +156,13 @@ Configurer les variables dans l’environnement du processus Java avant le déma
 | Variable | Rôle |
 |---|---|
 | EDUDRIVE_GOOGLE_CLIENT_ID | Audience du client serveur Google utilisée aussi par le frontend pour demander son ID token. |
-| EDUDRIVE_SMTP | Mettre à true pour activer les courriels. Les SMS restent simulés dans la console. |
+| EDUDRIVE_SMTP | Mettre à true pour activer les courriels. Sur PostgreSQL, configurer Twilio pour les SMS. |
 | EDUDRIVE_EXPEDITEUR | Adresse vérifiée auprès du fournisseur SMTP. |
 | SPRING_MAIL_HOST et SPRING_MAIL_PORT | Hôte et port SMTP avec STARTTLS obligatoire, généralement 587. |
 | SPRING_MAIL_USERNAME et SPRING_MAIL_PASSWORD | Identifiants SMTP à conserver hors du dépôt. |
 | EDUDRIVE_PAGE_RECUPERATION | URL fixe de la page. Par défaut http://127.0.0.1:8080/recuperation.html sur le PC du serveur. Pour une autre machine, servir la page et l’API sur la même origine HTTPS. |
 
-La livraison SMTP se fait en arrière-plan. Une réponse 202 confirme la prise en charge de la demande. En cas d’échec d’envoi, consulter le journal du serveur et demander un nouvel envoi. Les compteurs, les comptes et les liaisons Google de cette démo sont locaux au processus.
+Le serveur attend la réponse SMTP avant de confirmer une demande de récupération. Une réponse 202 confirme sa prise en charge. En cas d’échec d’envoi, consulter le journal du serveur et demander un nouvel envoi. Les compteurs, les comptes et les liaisons Google de cette démo sont locaux au processus. Pour la version PostgreSQL, consulter le [guide de livraison](Livraison-P1.md).
 
 Références pour l’oral : [Spring Security JWT Login](https://github.com/spring-projects/spring-security-samples/tree/main/servlet/spring-boot/java/jwt/login), [Spring Security OAuth2 Login](https://github.com/spring-projects/spring-security-samples/tree/main/servlet/spring-boot/java/oauth2/login) et [validation des ID tokens Google](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token).
 

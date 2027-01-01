@@ -31,7 +31,7 @@ import static org.assertj.core.api.Assertions.*;
 @Testcontainers(disabledWithoutDocker = true)
 @ActiveProfiles("postgres")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"edudrive.valideur-plages=SECRETAIRE", "edudrive.demarrage-rappels=3600000"})
+        properties = {"edudrive.valideur-plages=SECRETAIRE", "edudrive.demarrage-rappels=3600000", "edudrive.totp-secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"})
 class PostgresTest {
     @Container
     static final PostgreSQLContainer base = new PostgreSQLContainer("postgres:16-alpine");
@@ -65,6 +65,9 @@ class PostgresTest {
         assertThat(jdbc.queryForObject("select current_database()", String.class)).isEqualTo(base.getDatabaseName());
         transaction.executeWithoutResult(status -> {
             jdbc.update("delete from position_gps");
+            jdbc.update("delete from urgence_seance");
+            jdbc.update("delete from vehicule where immatriculation='TEST-001'");
+            jdbc.update("delete from bilan_signe");
             jdbc.update("delete from message where lecon_id is not null");
             jdbc.update("delete from signalement");
             jdbc.update("delete from avis");
@@ -294,7 +297,8 @@ class PostgresTest {
     }
 
     private Reponse post(String token, String chemin, Object corps) {
-        var requete = client.post().uri(chemin).headers(h -> h.setBearerAuth(token));
+        var requete = client.post().uri(chemin);
+        if (token != null) requete.headers(h -> h.setBearerAuth(token));
         if (corps != null) requete.body(corps);
         return requete.exchange((req, res) -> new Reponse(res.getStatusCode().value(), json.readTree(res.getBody())));
     }
@@ -585,6 +589,230 @@ class PostgresTest {
         assertThatThrownBy(() -> comptes.activer(u.id())).isInstanceOf(ma.ensmr.edudrive.api.ErreurApi.class);
         comptes.reactiver(u.id());
         assertThat(comptes.parId(u.id()).orElseThrow().actif()).isTrue();
+    }
+
+    @Test
+    void dossierEtPiecesAvecControleDesDroits() {
+        String secretaire = connexion("secretaire");
+        var profil = Map.of("nom", "Nadia", "telephone", "0612345678", "categorie", "B", "boite", "MANUELLE");
+        var inscription = Map.of("profil", profil, "contact", "guichet@demo.test", "modeleId", 1, "motDePasse", motDePasse + "A1!");
+        var creation = post(secretaire, "/dossiers", inscription);
+        assertThat(creation.statut()).as("%s", creation.corps()).isEqualTo(201);
+        long id = creation.corps().path("eleve").path("id").asLong();
+        assertThat(creation.corps().path("pieces").size()).isEqualTo(4);
+        assertThat(creation.corps().path("forfait").path("soldeMinutes").asInt()).isEqualTo(120);
+        assertThat(creation.corps().toString()).doesNotContain("hachage", "motDePasse");
+        assertThat(post(secretaire, "/dossiers", inscription).statut()).isEqualTo(409);
+        assertThat(post(secretaire, "/dossiers", Map.of("profil", profil, "contact", "annule@demo.test",
+                "modeleId", 99999, "motDePasse", motDePasse + "A1!")).statut()).isEqualTo(404);
+        assertThat(comptes.parContact("annule@demo.test")).isEmpty();
+        String dossier = "/dossiers/" + id;
+        var referent = client.put().uri(dossier + "/referent").headers(h -> h.setBearerAuth(secretaire))
+                .body(Map.of("moniteurId", 201)).retrieve().body(JsonNode.class);
+        assertThat(referent.path("referentId").asLong()).isEqualTo(201L);
+        assertThat(lire(secretaire, dossier).path("eleve").path("telephone").asString()).isEqualTo("+212612345678");
+        String piece = dossier + "/pieces/IDENTITE";
+        var document = new org.springframework.util.LinkedMultiValueMap<String, Object>();
+        var headers = new org.springframework.http.HttpHeaders();
+        headers.setContentType(org.springframework.http.MediaType.APPLICATION_PDF);
+        headers.setContentDispositionFormData("fichier","identite.pdf");
+        document.add("fichier", new org.springframework.http.HttpEntity<>(
+                "%PDF-1.4\n%%EOF".getBytes(java.nio.charset.StandardCharsets.US_ASCII), headers));
+        assertThat(client.put().uri(piece).headers(h -> h.setBearerAuth(secretaire))
+                .body(document).retrieve().toBodilessEntity().getStatusCode().value()).isEqualTo(204);
+        assertThat(client.get().uri(piece).headers(h -> h.setBearerAuth(jeton))
+                .exchange((req, res) -> res.getStatusCode().value()).intValue()).isEqualTo(403);
+        assertThat(client.get().uri(piece).headers(h -> h.setBearerAuth(secretaire)).retrieve().body(byte[].class))
+                .startsWith("%PDF".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        var decision = Map.of("revision", 1, "valider", true);
+        assertThat(post(secretaire, piece + "/decision", decision).statut()).isEqualTo(204);
+        assertThat(post(secretaire, piece + "/decision", decision).statut()).isEqualTo(409);
+        assertThat(lire(secretaire, dossier).path("pieces").toString()).contains("VALIDE");
+        assertThat(lire(jeton, "/moi/profil").path("id").asLong()).isEqualTo(101L);
+    }
+
+    @Test
+    void offreAvecNomEtFiltrageParBoite() {
+        assertThat(lire(jeton, "/competences").get(0).path("domaine").asString()).isEqualTo("D1");
+        assertThat(lire(jeton, "/creneaux?moniteurId=201").get(0).path("moniteur").asString()).isEqualTo("Amine");
+        jdbc.update("update eleve set boite='AUTOMATIQUE' where id=101");
+        try {
+            assertThat(lire(jeton, "/creneaux").toString()).doesNotContain("\"vehiculeId\":301");
+            assertThat(reserver("boite").statut()).isEqualTo(422);
+            assertThat(planning.forfait(101).orElseThrow().soldeMinutes()).isEqualTo(120);
+        } finally {
+            jdbc.update("update eleve set boite=null where id=101");
+        }
+    }
+
+    @Test
+    void qcmPersisteEtCorrectionUnique() throws Exception {
+        var demande = Map.of("mode", "EXAMEN", "nombre", 1, "theme", "Signalisation");
+        var sujet = post(jeton, "/qcm", demande);
+        assertThat(sujet.statut()).isEqualTo(201);
+        assertThat(sujet.corps().toString()).doesNotContain("solution", "explication");
+        var id = sujet.corps().path("id").asString();
+        assertThat(lire(jeton, "/qcm/courant").path("id").asString()).isEqualTo(id);
+        assertThat(post(jeton, "/qcm", demande).statut()).isEqualTo(409);
+        var copie = Map.of("reponses", Map.of("1", 0));
+        String chemin = "/qcm/" + id + "/correction";
+        assertThat(post(connexion("eleve2"), chemin, copie).statut()).isEqualTo(404);
+        var actions = simultanees(() -> post(jeton, chemin, copie), () -> post(jeton, chemin, copie));
+        assertThat(actions).extracting(Reponse::statut).containsExactlyInAnyOrder(200,404);
+        assertThat(lire(jeton, "/qcm/historique").get(0).path("score").asInt()).isEqualTo(100);
+        assertThat(jdbc.queryForObject("select count(*) from reponse where question_id=1", Integer.class)).isOne();
+        assertThat(lire(jeton, "/moi/preparation").path("badges").toString()).contains("QCM_PARFAIT");
+    }
+
+    @Test
+    void alerteEtBilanSigneLiesALaSeance() throws Exception {
+        String moniteur = connexion("moniteur1");
+        String secretaire = connexion("secretaire");
+        long id = reserver("signature").corps().path("id").asLong();
+        String url = "/lecons/" + id + "/";
+        var point = Map.of("latitude", 33.5, "longitude", -7.6);
+        assertThat(post(moniteur,url+"urgence",point).statut()).isEqualTo(409);
+        jdbc.update("update reservation set statut='EN_COURS',debut_reel=localtimestamp-interval '2 minutes' where id=?",id);
+        var alerte = post(moniteur,url+"urgence",point);
+        assertThat(alerte.statut()).isEqualTo(200);
+        assertThat(post(moniteur,url+"urgence",point).corps().path("nouvelle").asBoolean()).isFalse();
+        assertThat(lire(secretaire,"/urgences").size()).isOne();
+        assertThat(post(secretaire,"/urgences/"+alerte.corps().path("id").asLong()+"/prise-en-charge",null).statut()).isEqualTo(204);
+        assertThat(lire(secretaire,"/urgences").size()).isZero();
+        assertThat(post(moniteur,url+"fin",null).statut()).isEqualTo(200);
+        assertThat(post(moniteur,url+"evaluations",Map.of("competence","Freinage","niveau",4)).statut()).isEqualTo(201);
+        var image = new java.awt.image.BufferedImage(100, 32, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        var dessin = image.createGraphics();
+        dessin.setColor(java.awt.Color.BLACK);
+        dessin.drawLine(1,1,90,25);
+        dessin.dispose();
+        var sortie = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(image,"png",sortie);
+        String png = java.util.Base64.getEncoder().encodeToString(sortie.toByteArray());
+        assertThat(post(jeton,url+"signature",Map.of("revision",2,"pngBase64",png)).statut()).isEqualTo(409);
+        var signature = Map.of("revision",3,"pngBase64",png);
+        assertThat(post(connexion("eleve2"),url+"signature",signature).statut()).isEqualTo(403);
+        var resultat = post(jeton,url+"signature",signature);
+        assertThat(resultat.statut()).as("%s", resultat.corps()).isEqualTo(201);
+        assertThat(post(moniteur,url+"evaluations",Map.of("competence","Distances","niveau",4)).statut()).isEqualTo(409);
+        assertThat(client.get().uri(url+"bilan-signe.pdf").headers(h -> h.setBearerAuth(moniteur)).retrieve().body(byte[].class))
+                .startsWith("%PDF".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+    }
+
+    @Test
+    void exportEtDemandePersonnels() {
+        var donnees = lire(jeton,"/moi/donnees");
+        assertThat(donnees.path("compte").path("id").asLong()).isEqualTo(101L);
+        assertThat(donnees.toString()).doesNotContain("hachage", "refreshToken", "eleve2@demo.test");
+        assertThat(post(jeton,"/moi/suppression",Map.of("motDePasse","incorrect")).statut()).isEqualTo(401);
+        var demande = post(jeton,"/moi/suppression",Map.of("motDePasse",motDePasse));
+        assertThat(demande.statut()).isEqualTo(202);
+        assertThat(post(jeton,"/moi/suppression",Map.of("motDePasse",motDePasse)).corps().path("id"))
+                .isEqualTo(demande.corps().path("id"));
+        assertThat(lire(jeton,"/moi").path("id").asLong()).isEqualTo(101L);
+    }
+
+    @Test
+    void renouvellementPostgresEtRevocation() throws Exception {
+        var session = client.post().uri("/auth/connexion")
+                .body(Map.of("contact", "eleve2@demo.test", "motDePasse", motDePasse))
+                .retrieve().body(JsonNode.class);
+        var corps = Map.of("refreshToken", session.path("refreshToken").asString());
+        var reponses = simultanees(() -> post(null,"/auth/renouvellement",corps),
+                () -> post(null,"/auth/renouvellement",corps));
+        assertThat(reponses).extracting(Reponse::statut).containsExactlyInAnyOrder(200,401);
+        var acces = reponses.stream().filter(r -> r.statut()==200).findFirst().orElseThrow().corps().path("accessToken").asString();
+        assertThat(post(acces,"/auth/deconnexion",null).statut()).isEqualTo(204);
+        assertThat(client.get().uri("/moi").headers(h -> h.setBearerAuth(acces))
+                .exchange((req,res) -> res.getStatusCode().value()).intValue()).isEqualTo(401);
+    }
+
+    @Test
+    void configurationEtIndicateursAdministrateur() throws Exception {
+        var defi = post(null,"/auth/connexion",Map.of("contact","admin@demo.test","motDePasse",motDePasse));
+        assertThat(defi.statut()).isEqualTo(202);
+        var totp = new com.eatthepath.otp.TimeBasedOneTimePasswordGenerator();
+        var cle = new javax.crypto.spec.SecretKeySpec(new org.apache.commons.codec.binary.Base32()
+                .decode("JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"),totp.getAlgorithm());
+        String code = String.format("%06d",totp.generateOneTimePassword(cle,java.time.Instant.now()));
+        String admin = post(null,"/auth/totp",Map.of("defiId",defi.corps().path("defiId").asString(),"code",code))
+                .corps().path("accessToken").asString();
+        var type = Map.of("nom","Perfectionnement", "categorie","B","durees",List.of(30,60));
+        assertThat(post(jeton,"/admin/types-lecon",type).statut()).isEqualTo(403);
+        assertThat(post(admin,"/admin/types-lecon",type).statut()).isEqualTo(201);
+        assertThat(post(admin,"/admin/vehicules",Map.of("immatriculation","TEST-001","categorie","B",
+                "boite","MANUELLE","kilometrage",0)).statut()).isEqualTo(201);
+        assertThat(post(admin,"/admin/forfaits/modeles",Map.of("nom","Formation","minutes",1500,
+                "examensBlancs",2,"jours",240)).statut()).isEqualTo(201);
+        assertThat(planning.forfait(101).orElseThrow().minutesInitiales()).isEqualTo(120);
+        assertThat(post(admin,"/admin/competences",Map.of("nom","Créneau","domaine","D4")).statut()).isEqualTo(201);
+        assertThat(lire(jeton,"/competences").toString()).contains("Créneau");
+        assertThat(lire(admin,"/admin/comptes").toString()).doesNotContain("hachage");
+        var jour = planning.creneau(501).orElseThrow().debut().toLocalDate();
+        assertThat(reserver("statistiques").statut()).isEqualTo(201);
+        var stats = lire(admin,"/statistiques/detail?debut="+jour+"&fin="+jour);
+        assertThat(stats.path("bilan").path("minutesReservees").asInt()).isEqualTo(60);
+        assertThat(stats.path("bilan").path("lecons").asInt()).isOne();
+        assertThat(lire(admin,"/admin/qcm/questions").size()).isGreaterThanOrEqualTo(2);
+        var meteo = Map.of("latitude",33.5,"longitude",-7.6);
+        assertThat(client.put().uri("/admin/meteo").headers(h -> h.setBearerAuth(admin)).body(meteo)
+                .retrieve().body(JsonNode.class).path("latitude").asDouble()).isEqualTo(33.5);
+    }
+
+    @Test
+    void rappelsPiecesEtFluxDuPlanning() throws Exception {
+        var date = java.time.LocalDate.now(java.time.ZoneId.of("Africa/Casablanca"));
+        transaction.executeWithoutResult(status -> {
+            planning.verrouiller();
+            planning.rappelerPieces(date,7);
+            planning.rappelerPieces(date,7);
+        });
+        assertThat(planning.notifications(101)).hasSize(4);
+        var requete = java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://127.0.0.1:"+port+"/moi/flux"))
+                .header("Authorization","Bearer "+jeton).header("Accept","text/event-stream").GET().build();
+        try (var http = java.net.http.HttpClient.newHttpClient();
+             var flux = http.send(requete, java.net.http.HttpResponse.BodyHandlers.ofLines()).body()) {
+            var lignes = flux.iterator();
+            assertThat(lignes.next()).isEqualTo("event:actualiser");
+            assertThat(reserver("flux").statut()).isEqualTo(201);
+            try (var pool = Executors.newSingleThreadExecutor()) {
+                var evenement = pool.submit(() -> {
+                    while (lignes.hasNext()) {
+                        String ligne = lignes.next();
+                        if (ligne.startsWith("event:")) return ligne;
+                    }
+                    return "";
+                });
+                assertThat(evenement.get(10,TimeUnit.SECONDS)).isEqualTo("event:planning");
+            }
+        }
+    }
+
+    @Test
+    void preferencesEtFilePushParCompte() {
+        var appareil = post(jeton,"/moi/appareils",Map.of("jeton","jeton-test-appareil"));
+        assertThat(appareil.statut()).isEqualTo(200);
+        assertThat(post(connexion("eleve2"),"/moi/appareils",Map.of("jeton","jeton-test-appareil")).statut()).isEqualTo(409);
+        String id = appareil.corps().path("id").asString();
+        try {
+            planning.alerter(101,"TEST-PUSH","Test");
+            var notification = lire(jeton,"/moi/notifications").get(0);
+            assertThat(notification.path("lue").asBoolean()).isFalse();
+            assertThat(jdbc.queryForObject("select count(*) from envoi_push where appareil_id=?",
+                    Integer.class,UUID.fromString(id))).isOne();
+            String route = "/moi/notifications/" + notification.path("id").asLong() + "/lecture";
+            assertThat(post(connexion("eleve2"),route,null).statut()).isEqualTo(404);
+            assertThat(post(jeton,route,null).statut()).isEqualTo(204);
+            assertThat(lire(jeton,"/moi/notifications").get(0).path("lue").asBoolean()).isTrue();
+            client.put().uri("/moi/preferences").headers(h -> h.setBearerAuth(jeton))
+                    .body(Map.of("push",false)).retrieve().toBodilessEntity();
+            planning.alerter(101,"TEST-PUSH-2","Test");
+            assertThat(jdbc.queryForObject("select count(*) from envoi_push where appareil_id=?",
+                    Integer.class,UUID.fromString(id))).isZero();
+        } finally {
+            jdbc.update("delete from preference where utilisateur_id=101");
+            client.delete().uri("/moi/appareils/"+id).headers(h -> h.setBearerAuth(jeton)).retrieve().toBodilessEntity();
+        }
     }
 
     @Test

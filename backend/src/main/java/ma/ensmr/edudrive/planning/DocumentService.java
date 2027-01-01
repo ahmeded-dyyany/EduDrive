@@ -28,6 +28,10 @@ class DocumentService {
 
     @Transactional
     byte[] livret(long auteur, Compte.Role role, long eleve, Long lecon) {
+        return livret(auteur, role, eleve, lecon, null);
+    }
+
+    byte[] livret(long auteur, Compte.Role role, long eleve, Long lecon, byte[] signature) {
         var notes = service.livret(auteur,role,eleve).stream().collect(Collectors.groupingBy(Planning.Evaluation::leconId));
         var lecons = service.lister(eleve,Compte.Role.ELEVE,null,null,null,null,null,Planning.Statut.TERMINEE,null,null)
                 .stream().filter(l -> lecon==null || l.id()==lecon).toList();
@@ -54,6 +58,16 @@ class DocumentService {
                     String niveau = e.niveau()==0 ? "non abordé" : e.niveau()+"/4";
                     document.add(new Paragraph(e.competence()+"  —  "+niveau,texte));
                     if (e.commentaire()!=null) document.add(new Paragraph(e.commentaire(),texte));
+                }
+                if (signature != null) {
+                    document.add(new Paragraph("Signature de l’élève · Révision " + l.revision(), rubrique));
+                    try {
+                        var image = Image.getInstance(signature);
+                        image.scaleToFit(220, 100);
+                        document.add(image);
+                    } catch (java.io.IOException e) {
+                        throw ErreurApi.refus("SIGNATURE_INVALIDE", "Signature illisible.", "pngBase64");
+                    }
                 }
             }
         }

@@ -11,7 +11,7 @@ public interface CanalVerification {
 
 @Component
 @ConditionalOnProperty(name = "edudrive.smtp", havingValue = "false", matchIfMissing = true)
-@Profile("p1")
+@Profile("p1 & !livraison")
 class CanalConsole implements CanalVerification {
     public void recuperer(String contact, String code, String lien) {
         envoyer(contact, "REINITIALISATION", code);

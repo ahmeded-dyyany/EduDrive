@@ -49,10 +49,23 @@ class ReservationService {
                 .toList();
     }
 
+    record Offre(long id, LocalDateTime debut, int dureeMinutes, String type, long moniteurId,
+                 String moniteur, long vehiculeId, String lieu, boolean disponible) {}
+
+    List<Offre> offres(long eleve, LocalDate date, Long moniteurId, String type, Integer dureeMinutes) {
+        var noms = new java.util.HashMap<Long, String>();
+        return disponibles(eleve, date, moniteurId, type, dureeMinutes).stream().map(c -> {
+            String nom = noms.computeIfAbsent(c.moniteurId(), id -> comptes.parId(id).orElseThrow().nom());
+            return new Offre(c.id(), c.debut(), c.dureeMinutes(), c.type(), c.moniteurId(), nom,
+                    c.vehiculeId(), c.lieu(), c.disponible());
+        }).toList();
+    }
+
     record Suggestion(Creneau creneau, int score, List<String> raisons) {}
 
     @Transactional(readOnly = true)
     List<Suggestion> suggerer(long eleve, Long referent, String lieu) {
+        Long prefere = referent == null ? planning.referent(eleve).orElse(null) : referent;
         var historique = planning.lecons().stream().filter(l -> l.eleveId() == eleve
                 && l.statut() != Statut.ANNULEE && l.statut() != Statut.ABSENT).map(Lecon::creneau).toList();
         var f = forfait(eleve);
@@ -60,7 +73,7 @@ class ReservationService {
                 .filter(c -> c.dureeMinutes() <= f.soldeMinutes() && !c.debut().toLocalDate().isAfter(f.finValidite()))
                 .map(c -> {
                     var raisons = new java.util.ArrayList<String>();
-                    if (referent != null && referent == c.moniteurId()) raisons.add("MONITEUR_PREFERE");
+                    if (prefere != null && prefere == c.moniteurId()) raisons.add("MONITEUR_PREFERE");
                     if (c.lieu().equalsIgnoreCase(lieu)) raisons.add("LIEU_PREFERE");
                     if (historique.stream().anyMatch(h -> h.debut().getDayOfWeek() == c.debut().getDayOfWeek()
                             && h.debut().getHour() == c.debut().getHour())) raisons.add("HORAIRE_HABITUEL");
@@ -150,6 +163,9 @@ class ReservationService {
         }
         if (!moniteurDisponible(c, planning.plages())) {
             throw ErreurApi.conflit("MONITEUR_INDISPONIBLE", "Le moniteur est indisponible.", "moniteurId");
+        }
+        if (!planning.compatible(eleve, c)) {
+            throw ErreurApi.refus("PERMIS_INCOMPATIBLE", "Vérifiez la catégorie, la boîte et l’habilitation du moniteur.", "creneauId");
         }
         ErreurApi conflit = planning.conflit(c, eleve, initiale == null ? null : initiale.id());
         if (conflit != null) throw conflit;
@@ -262,7 +278,7 @@ class ReservationService {
             var f = forfait(a.eleveId());
             if (f.soldeMinutes() >= c.dureeMinutes() && !f.finValidite().isBefore(c.debut().toLocalDate())
                     && c.disponible() && moniteurDisponible(c, planning.plages())
-                    && planning.conflit(c, a.eleveId(), null) == null) {
+                    && planning.compatible(a.eleveId(), c) && planning.conflit(c, a.eleveId(), null) == null) {
                 String suite = c.debut().isBefore(LocalDateTime.now(horloge).plusDays(delaiJours))
                         ? "Contactez le secrétariat, délai de réservation dépassé." : "Vérifiez la disponibilité avant de réserver.";
                 planning.notifier(a.eleveId(), ancienne.id(), "Créneau " + c.id() + " libéré. " + suite);

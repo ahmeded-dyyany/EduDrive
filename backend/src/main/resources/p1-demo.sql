@@ -198,3 +198,14 @@ CREATE TABLE p1_echeance (
     vehicule_id BIGINT REFERENCES p1_vehicule(id), nature VARCHAR(32),
     date_limite DATE, km_limite INT, PRIMARY KEY(vehicule_id,nature)
 );
+
+
+CREATE TABLE p1_domaine (code VARCHAR(2) PRIMARY KEY, intitule VARCHAR(100) NOT NULL);
+INSERT INTO p1_domaine VALUES ('D1','Maîtrise du véhicule'),('D2','Circulation normale'),
+    ('D3','Conditions difficiles'),('D4','Conduite autonome et responsable');
+CREATE TABLE p1_competence (
+    nom VARCHAR(80) PRIMARY KEY, domaine VARCHAR(2) REFERENCES p1_domaine, active BOOLEAN DEFAULT TRUE
+);
+INSERT INTO p1_competence (nom,domaine) VALUES ('Freinage','D1'), ('Installation','D1'), ('Démarrage','D1'),
+    ('Signalisation','D2'), ('Intersections','D2'), ('Distances','D2'), ('Conduite de nuit','D3'),
+    ('Dépassements','D3'), ('Manoeuvres','D4'), ('Anticipation','D4'), ('Créneau','D4');

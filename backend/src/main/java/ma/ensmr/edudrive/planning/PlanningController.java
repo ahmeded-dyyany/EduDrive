@@ -26,6 +26,9 @@ class PlanningController {
     private long id(Jwt jwt) { return Long.parseLong(jwt.getSubject()); }
     private Compte.Role role(Jwt jwt) { return Compte.Role.valueOf(jwt.getClaimAsString("role")); }
 
+    @GetMapping("/competences")
+    List<Planning.Competence> competences() { return service.competences(); }
+
     @GetMapping("/lecons")
     List<PlanningService.VueLecon> lister(@AuthenticationPrincipal Jwt jwt,
             @RequestParam(required = false) LocalDate date, @RequestParam(required = false) Long moniteurId,

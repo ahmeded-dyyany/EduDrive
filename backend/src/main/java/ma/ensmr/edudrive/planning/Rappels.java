@@ -20,10 +20,13 @@ public class Rappels {
     private final PreparationService preparation;
     private final ma.ensmr.edudrive.auth.Comptes comptes;
     private final Clock horloge;
+    private final int joursPieces;
 
     Rappels(Planning planning, Clock horloge, PreparationService preparation, EntretienService entretien,
             ma.ensmr.edudrive.auth.Comptes comptes,
-            @Value("${edudrive.zone}") String zone) {
+            @Value("${edudrive.zone}") String zone,
+            @Value("${edudrive.alerte-pieces-jours:7}") int joursPieces) {
+        this.joursPieces = joursPieces;
         this.preparation = preparation;
         this.entretien = entretien;
         this.comptes = comptes;
@@ -35,8 +38,9 @@ public class Rappels {
     @Transactional
     public void notifier() {
         planning.verrouiller();
-        planning.vehiculesDisponibles().forEach(v -> entretien.verifier(v.id()));
+        planning.parc().stream().filter(v -> v.etat().equals("DISPONIBLE")).forEach(v -> entretien.verifier(v.id()));
         var maintenant = LocalDateTime.now(horloge);
+        planning.rappelerPieces(maintenant.toLocalDate(), joursPieces);
         for (var f : planning.forfaits()) {
             long id = f.eleveId();
             if (f.soldeMinutes() <= 60) planning.alerter(id,"SOLDE","Solde restant : "+f.getSoldeAffiche());

@@ -17,7 +17,7 @@ import static ma.ensmr.edudrive.planning.Planning.*;
 
 @Service
 @Profile("p1")
-class ForfaitService {
+public class ForfaitService {
     private final Planning planning;
     private final Comptes comptes;
     private final ReservationService reservations;
@@ -34,7 +34,7 @@ class ForfaitService {
     List<Modele> modeles() { return planning.modeles(); }
 
     @Transactional
-    Forfait attribuer(long secretaire, long eleve, long modeleId) {
+    public Forfait attribuer(long secretaire, long eleve, long modeleId) {
         planning.verrouiller();
         comptes.parId(eleve).filter(c -> c.actif() && c.role() == Compte.Role.ELEVE)
                 .orElseThrow(() -> ErreurApi.introuvable("eleveId"));

@@ -32,6 +32,8 @@ class PlanningService {
         this.horloge = horloge.withZone(ZoneId.of(zone));
     }
 
+    List<Competence> competences() { return planning.competences(); }
+
     record VueLecon(long id, String type, LocalDateTime debut, int dureeMinutes, Statut statut,
                     long eleveId, String eleve, long moniteurId, String moniteur, long vehiculeId,
                     String lieu, LocalDateTime debutReel, LocalDateTime finReelle, Long dureeReelleMinutes, long revision) {}

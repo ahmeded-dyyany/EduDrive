@@ -98,7 +98,7 @@ Le titulaire consulte GET /moi/historique, /moi/conduite et /moi/preparation. Le
 
 ## QCM et examen officiel
 
-L’administrateur ajoute une question par POST /admin/qcm/questions. La banque du profil p1 démarre vide.
+L’administrateur ajoute une question par POST /admin/qcm/questions. La banque H2 du profil p1 démarre vide. PostgreSQL conserve les questions, les tentatives et les résultats.
 
 ```json
 {"theme":"signalisation","difficulte":1,"enonce":"Quelle est la forme du panneau STOP ?","choix":["Triangle","Octogone"],"solution":1,"explication":"Le panneau STOP est octogonal."}
@@ -128,4 +128,4 @@ Sur un démarrage neuf du profil p1, rejouer la [collection Postman](../../backe
 
 Le [profil postgres](../p3/Guide-P3.md) utilise les migrations Flyway de P3 et la migration [V8](../../backend/src/main/resources/db/migration/V8__planning_p1.sql) pour le planning. La migration [V9](../../backend/src/main/resources/db/demo/V9__ressources_p1.sql) complète les données de démonstration. Les quatre tests de contrat Flutter et le rejeu HTTP des 54 requêtes de la collection avec 70 assertions ont réussi sur une base PostgreSQL neuve. Un redémarrage avec le même volume conserve les réservations.
 
-Les sessions, les défis de connexion et les QCM de `ExamensService` restent en mémoire. Les notifications locales se lisent via HTTP. La persistance multi-instance, le push externe et la signature du compte rendu restent à raccorder. La fenêtre de dérogation flash, le suivi GPS en approche et le rôle d’arbitrage définitif restent à trancher.
+Les sessions et les QCM sont persistants sur PostgreSQL. La signature manuscrite du bilan et le flux d’actualisation SSE sont documentés dans le [guide de livraison](Livraison-P1.md). Les défis de connexion restent en mémoire. Le push Firebase est configurable. La diffusion SSE multi-instance reste à raccorder. La fenêtre de dérogation flash, le suivi GPS en approche et le rôle d’arbitrage définitif restent à trancher.

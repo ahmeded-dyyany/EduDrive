@@ -21,6 +21,11 @@ public interface Planning {
     record Lecon(long id, long eleveId, Creneau creneau, long creneauReserve, String operationId,
                  Statut statut, LocalDateTime debutReel, LocalDateTime finReelle, long revision) {}
 
+    record Competence(String domaine, String intitule, String nom) {}
+    List<Competence> competences();
+    default Optional<Long> referent(long eleve) { return Optional.empty(); }
+    default boolean compatible(long eleve, Creneau c) { return true; }
+
     record Modele(long id, String nom, int minutes, int examensBlancs, int jours) {}
     record Forfait(long eleveId, int soldeMinutes, LocalDate finValidite, int minutesInitiales, int examensBlancs) {
         public String getSoldeAffiche() {
@@ -41,7 +46,7 @@ public interface Planning {
                         String motif, Decision statut, String reponse, Long decideurId, LocalDateTime creeLe) {
         boolean ouverte() { return statut == Decision.EN_ATTENTE || statut == Decision.PROPOSEE; }
     }
-    record Notification(long id, Long leconId, String message, LocalDateTime dateEnvoi) {}
+    record Notification(long id, Long leconId, String message, LocalDateTime dateEnvoi, boolean lue) {}
     record Mouvement(Long leconId, String nature, int minutes, LocalDateTime dateMouvement, Long auteurId, String motif) {}
 
     record Operation(long leconId, long revision, String contenu) {}
@@ -143,6 +148,7 @@ public interface Planning {
     void notifier(long destinataireId, long leconId, String message);
     void alerter(long destinataire, String cle, String message);
     void retirerAlerte(long destinataire, String cle);
+    default void rappelerPieces(LocalDate date, int jours) {}
     record Epreuve(long id, LocalDateTime debut, String lieu, int capacite) {}
     record Candidat(long examenId, long eleveId, String resultat) {}
     record Blanc(long leconId, long eleveId, int fautes, String observations, boolean reussi) {}

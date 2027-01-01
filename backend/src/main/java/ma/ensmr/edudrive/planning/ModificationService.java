@@ -44,6 +44,7 @@ class ModificationService {
         if (direct && role == Role.ELEVE && !lecon.creneau().debut().isBefore(maintenant.plusHours(24))) {
             return appliquer(demande, lecon, "Report direct", null);
         }
+        notifier(lecon, "Demande de modification " + id + " en attente de décision.");
         return demande;
     }
 
