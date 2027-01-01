@@ -18,6 +18,8 @@ class LimitesAuth {
     private record Fenetre(Instant fin, int nombre) {}
 
     private final Clock horloge;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private CompteursPostgres stockage;
     private final Map<Cle, Fenetre> compteurs = new HashMap<>();
     private Instant prochainNettoyage = Instant.MIN;
 
@@ -26,6 +28,11 @@ class LimitesAuth {
     }
 
     synchronized void compter(Action action, String contact) {
+        int maximum = action == Action.ENVOI ? 3 : 5;
+        if (stockage != null) {
+            if (!stockage.compter(action.name(),contact,maximum)) throw limite();
+            return;
+        }
         Instant maintenant = horloge.instant();
         if (!maintenant.isBefore(prochainNettoyage)) {
             compteurs.values().removeIf(f -> !maintenant.isBefore(f.fin()));
@@ -37,12 +44,13 @@ class LimitesAuth {
             if (compteurs.size() >= 10000 && f == null) throw limite();
             f = new Fenetre(maintenant.plusSeconds(300), 0);
         }
-        if (f.nombre() >= (action == Action.ENVOI ? 3 : 5)) throw limite();
+        if (f.nombre() >= maximum) throw limite();
         compteurs.put(cle, new Fenetre(f.fin(), f.nombre() + 1));
     }
 
     synchronized void succes(Action action, String contact) {
-        compteurs.remove(new Cle(action, contact));
+        if (stockage != null) stockage.effacer(action.name(),contact);
+        else compteurs.remove(new Cle(action, contact));
     }
 
     private ErreurApi limite() {

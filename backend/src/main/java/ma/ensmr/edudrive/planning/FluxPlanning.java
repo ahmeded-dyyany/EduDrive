@@ -26,7 +26,8 @@ import java.util.concurrent.ConcurrentHashMap;
 class FluxPlanning {
     static final Set<String> CHANGEMENTS = Set.of("RESERVATION", "ANNULATION", "PUBLICATION", "REAFFECTATION",
             "DECISION_PLAGE", "VEHICULE", "MAINTENANCE", "REPORT", "DEMARRAGE", "FIN", "TERMINEE", "EN_COURS",
-            "ABSENT", "SUSPENSION", "REACTIVATION", "MODIFICATION_PROFIL");
+            "ABSENT", "SUSPENSION", "REACTIVATION", "MODIFICATION_PROFIL", "DELAI_RESERVATION",
+            "MODIFICATION_VEHICULE", "MODIFICATION_PERSONNEL");
     record Changement(Long destinataire) {}
     private record Abonne(long id, UUID session, Instant expiration, SseEmitter flux) {}
     private final Set<Abonne> abonnes = ConcurrentHashMap.newKeySet();

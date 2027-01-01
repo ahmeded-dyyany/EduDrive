@@ -22,8 +22,10 @@ class ReferentielController {
     private final JdbcClient jdbc;
     private final Planning planning;
     private final QcmPostgres qcm;
+    private final ExamensService examens;
 
-    ReferentielController(JdbcClient jdbc, Planning planning, QcmPostgres qcm) {
+    ReferentielController(JdbcClient jdbc, Planning planning, QcmPostgres qcm, ExamensService examens) {
+        this.examens = examens;
         this.jdbc = jdbc;
         this.planning = planning;
         this.qcm = qcm;
@@ -32,6 +34,24 @@ class ReferentielController {
     record Competence(@NotBlank @Size(max=80) String nom, @NotBlank @Pattern(regexp="D[1-4]") String domaine) {}
     record Compte(long id, String nom, String role, boolean actif, boolean suspendu) {}
     record Etat(@NotNull Boolean actif) {}
+
+    @GetMapping("/admin/audit")
+    List<java.util.Map<String,Object>> journal(@AuthenticationPrincipal Jwt jwt,
+            @RequestParam(required=false) Long auteur, @RequestParam(required=false) String action,
+            @RequestParam(required=false) java.time.LocalDate jour,
+            @RequestParam(defaultValue="0") int page) {
+        if (page<0) throw ErreurApi.refus("PAGE_INVALIDE","La page doit être positive ou nulle.","page");
+        var lignes = jdbc.sql("""
+                SELECT id,auteur_id,action,cible,instant,host(ip) AS ip,avant::text,apres::text
+                FROM audit WHERE (cast(:auteur AS bigint) IS NULL OR auteur_id=:auteur)
+                AND (cast(:action AS text) IS NULL OR action=:action)
+                AND (cast(:jour AS date) IS NULL OR instant::date=:jour)
+                ORDER BY id DESC LIMIT 50 OFFSET :decalage
+                """).param("auteur",auteur).param("action",action).param("jour",jour)
+                .param("decalage",50L*page).query().listOfRows();
+        planning.tracer(Long.parseLong(jwt.getSubject()),"LECTURE_AUDIT",0,"Page "+page);
+        return lignes;
+    }
 
     @GetMapping("/admin/comptes")
     List<Compte> comptes(@AuthenticationPrincipal Jwt jwt, @RequestParam(defaultValue="0") int page,
@@ -63,10 +83,24 @@ class ReferentielController {
     @GetMapping("/admin/qcm/questions")
     List<ExamensService.Corrige> questions() { return qcm.banque(); }
 
+    @PutMapping("/admin/qcm/questions/{id}")
+    ExamensService.Corrige remplacer(@AuthenticationPrincipal Jwt jwt,@PathVariable long id,
+                                      @Valid @RequestBody ExamensController.Nouvelle demande) {
+        planning.verrouiller();
+        if (jdbc.sql("UPDATE question SET active=false WHERE id=? AND active").param(id).update()!=1) {
+            throw ErreurApi.conflit("QUESTION_INACTIVE","Actualisez la banque de questions.","id");
+        }
+        var nouvelle = examens.ajouter(demande);
+        jdbc.sql("UPDATE question SET precedente=? WHERE id=?").params(id,nouvelle.question().id()).update();
+        planning.tracer(Long.parseLong(jwt.getSubject()),"REVISION_QUESTION",id,"Version "+nouvelle.question().id());
+        return nouvelle;
+    }
+
     @PutMapping("/admin/qcm/questions/{id}/etat")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void activerQuestion(@AuthenticationPrincipal Jwt jwt, @PathVariable long id, @Valid @RequestBody Etat etat) {
-        if (jdbc.sql("UPDATE question SET active=? WHERE id=?").params(etat.actif(),id).update() != 1) {
+        if (jdbc.sql("UPDATE question SET active=? WHERE id=? AND NOT EXISTS(SELECT FROM question WHERE precedente=?)")
+                .params(etat.actif(),id,id).update() != 1) {
             throw ErreurApi.introuvable("id");
         }
         planning.tracer(Long.parseLong(jwt.getSubject()), "ETAT_QUESTION", id, etat.actif().toString());

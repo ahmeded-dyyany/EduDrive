@@ -14,7 +14,7 @@ import static ma.ensmr.edudrive.planning.Planning.*;
 class PreparationService {
     record Bareme(int competences, int heures, int regularite, int examens, int seuil, int objectifMinutes) {}
     record Score(long eleveId, int score, int seuil, boolean eligible, long minutesRealisees, int semaines,
-                 List<String> aConsolider, List<String> badges, LocalDate dateConseillee) {}
+                 List<String> aConsolider, List<String> badges, LocalDate dateConseillee, String niveau) {}
 
     private final Planning planning;
     private final ExamensService qcm;
@@ -75,6 +75,7 @@ class PreparationService {
         LocalDate date = eligible ? planning.examens().stream().filter(e -> e.debut().isAfter(LocalDateTime.now(horloge)))
                 .filter(e -> planning.candidats().stream().filter(c -> c.examenId()==e.id()).count()<e.capacite())
                 .map(e -> e.debut().toLocalDate()).findFirst().orElse(null) : null;
-        return new Score(eleve,score,b.seuil(),eligible,minutes,semaines,faibles,badges,date);
+        String niveau = eligible ? "PRET" : score >= b.seuil()/2.0 ? "CONSOLIDATION" : "APPRENTISSAGE";
+        return new Score(eleve,score,b.seuil(),eligible,minutes,semaines,faibles,badges,date,niveau);
     }
 }

@@ -43,7 +43,7 @@ class ReservationService {
         if (dureeMinutes != null && !List.of(30,60,90).contains(dureeMinutes)) {
             throw ErreurApi.refus("DUREE_INVALIDE", "Choisissez 30, 60 ou 90 minutes.", "dureeMinutes");
         }
-        LocalDateTime minimum = LocalDateTime.now(horloge).plusDays(delaiJours);
+        LocalDateTime minimum = LocalDateTime.now(horloge).plusDays(planning.delaiReservation(delaiJours));
         return planning.offres(eleve, minimum, date, moniteurId, type, dureeMinutes).stream()
                 .filter(c -> moniteurDisponible(c, plages))
                 .toList();
@@ -66,6 +66,7 @@ class ReservationService {
     @Transactional(readOnly = true)
     List<Suggestion> suggerer(long eleve, Long referent, String lieu) {
         Long prefere = referent == null ? planning.referent(eleve).orElse(null) : referent;
+        var proches = planning.proches(lieu);
         var historique = planning.lecons().stream().filter(l -> l.eleveId() == eleve
                 && l.statut() != Statut.ANNULEE && l.statut() != Statut.ABSENT).map(Lecon::creneau).toList();
         var f = forfait(eleve);
@@ -75,6 +76,7 @@ class ReservationService {
                     var raisons = new java.util.ArrayList<String>();
                     if (prefere != null && prefere == c.moniteurId()) raisons.add("MONITEUR_PREFERE");
                     if (c.lieu().equalsIgnoreCase(lieu)) raisons.add("LIEU_PREFERE");
+                    else if (proches.contains(c.lieu())) raisons.add("LIEU_PROCHE");
                     if (historique.stream().anyMatch(h -> h.debut().getDayOfWeek() == c.debut().getDayOfWeek()
                             && h.debut().getHour() == c.debut().getHour())) raisons.add("HORAIRE_HABITUEL");
                     if (historique.stream().anyMatch(h -> h.fin().isBefore(c.debut())
@@ -113,6 +115,7 @@ class ReservationService {
         long id = planning.confirmer(eleve, c.id(), demande.operationId());
         planning.mouvement(eleve, id, "DEBIT", -c.dureeMinutes());
         planning.retirer(eleve, c.id());
+        planning.cloreFlash(c.id());
         planning.tracer(eleve, "RESERVATION", id, "Créneau " + c.id());
         return new Resultat(new Confirmation(id, Statut.CONFIRMEE, c.dureeMinutes(), reste), true);
     }
@@ -155,8 +158,11 @@ class ReservationService {
     }
 
     private int calculerSolde(long eleve, Creneau c, Lecon initiale, boolean remplacement) {
-        if (!remplacement && c.debut().isBefore(LocalDateTime.now(horloge).plusDays(delaiJours))) {
-            throw ErreurApi.refus("DELAI_INSUFFISANT", "Réservez au moins " + delaiJours + " jours à l’avance.", "creneauId");
+        int delai = planning.delaiReservation(delaiJours);
+        var maintenant = LocalDateTime.now(horloge);
+        if (!remplacement && c.debut().isBefore(maintenant.plusDays(delai))
+                && (initiale != null || !c.debut().isAfter(maintenant) || !planning.flash(eleve,c.id()))) {
+            throw ErreurApi.refus("DELAI_INSUFFISANT", "Réservez au moins " + delai + " jours à l’avance.", "creneauId");
         }
         if (!c.disponible()) {
             throw ErreurApi.conflit("VEHICULE_INDISPONIBLE", "Ce véhicule est indisponible.", "vehiculeId");
@@ -279,8 +285,13 @@ class ReservationService {
             if (f.soldeMinutes() >= c.dureeMinutes() && !f.finValidite().isBefore(c.debut().toLocalDate())
                     && c.disponible() && moniteurDisponible(c, planning.plages())
                     && planning.compatible(a.eleveId(), c) && planning.conflit(c, a.eleveId(), null) == null) {
-                String suite = c.debut().isBefore(LocalDateTime.now(horloge).plusDays(delaiJours))
-                        ? "Contactez le secrétariat, délai de réservation dépassé." : "Vérifiez la disponibilité avant de réserver.";
+                String suite = "Vérifiez la disponibilité avant de réserver.";
+                if (c.debut().isAfter(maintenant) && c.debut().isBefore(maintenant.plusDays(planning.delaiReservation(delaiJours)))) {
+                    planning.inviter(a.eleveId(), c.id());
+                    suite = planning.flash(a.eleveId(), c.id())
+                            ? "Offre flash de 10 minutes maximum, avant le départ. Première confirmation retenue."
+                            : "Contactez le secrétariat, délai de réservation dépassé.";
+                }
                 planning.notifier(a.eleveId(), ancienne.id(), "Créneau " + c.id() + " libéré. " + suite);
             }
             planning.retirer(a.eleveId(), c.id());

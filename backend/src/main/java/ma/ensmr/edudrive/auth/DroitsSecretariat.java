@@ -17,7 +17,10 @@ import java.util.List;
 @Profile("postgres")
 @SecurityRequirement(name="bearerAuth")
 class DroitsSecretariat {
-    enum Droit { AJUSTER_HEURES, DEROGATION, ANNONCE, ARBITRAGE, ANNULATION_EXCEPTIONNELLE }
+    enum Droit {
+        AJUSTER_HEURES, DEROGATION, ANNONCE, ARBITRAGE, ANNULATION_EXCEPTIONNELLE,
+        DOSSIERS, EXAMENS, PUBLICATION, FORFAITS
+    }
     record Modification(@NotNull Boolean actif) {}
     record Etat(Droit droit, boolean actif) {}
 

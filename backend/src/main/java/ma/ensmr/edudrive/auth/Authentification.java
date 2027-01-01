@@ -30,13 +30,19 @@ public class Authentification {
     private final TimeBasedOneTimePasswordGenerator totp = new TimeBasedOneTimePasswordGenerator();
     private final SecretKey cle;
     private final Map<String, Defi> defis = new HashMap<>();
-    private long dernierCodeUtilise = -1;
+    private final Map<Long,Long> dernierCodeUtilise = new HashMap<>();
+    private final Facteurs facteurs;
+    private final ma.ensmr.edudrive.planning.Planning planning;
 
     record Defi(Compte compte, Instant expiration, int essais) {}
     record Verification(String defiId, String etape, int expiresIn) {}
 
     Authentification(Comptes comptes, PasswordEncoder encoder, Jetons jetons, Clock horloge,
-                     LimitesAuth limites, @Value("${edudrive.totp-secret}") String secret) {
+                     LimitesAuth limites, @Value("${edudrive.totp-secret}") String secret,
+                     java.util.Optional<Facteurs> facteurs, org.springframework.core.env.Environment environnement,
+                     ma.ensmr.edudrive.planning.Planning planning) {
+        this.planning = planning;
+        this.facteurs = environnement.matchesProfiles("livraison") ? facteurs.orElseThrow() : null;
         this.limites = limites;
         this.comptes = comptes;
         this.encoder = encoder;
@@ -50,7 +56,12 @@ public class Authentification {
     Object connecter(String contact, String motDePasse) {
         String identifiant = InscriptionService.contact(contact);
         Compte compte = comptes.parContact(identifiant).orElse(null);
-        verifierMotDePasse(compte, identifiant, motDePasse);
+        try {
+            verifierMotDePasse(compte, identifiant, motDePasse);
+        } catch (ErreurApi e) {
+            if (facteurs!=null && compte!=null) planning.tracer(0,"ECHEC_CONNEXION",compte.id(),"Accès refusé");
+            throw e;
+        }
         return terminer(compte);
     }
 
@@ -76,7 +87,7 @@ public class Authentification {
         if (compte.role() != Compte.Role.ADMINISTRATEUR) {
             return jetons.ouvrir(compte);
         }
-        if (cle == null) {
+        if (facteurs == null && cle == null) {
             throw new ErreurApi(HttpStatus.SERVICE_UNAVAILABLE, "TOTP_NON_CONFIGURE",
                     "Le second facteur administrateur doit être configuré.", null);
         }
@@ -101,13 +112,18 @@ public class Authentification {
         limites.compter(LimitesAuth.Action.SECOND_FACTEUR, compteId);
         long periode = maintenant.getEpochSecond() / totp.getTimeStep().toSeconds();
         try {
-            if (periode <= dernierCodeUtilise || !totp.validateOneTimePassword(cle, maintenant, code)) {
+            long utilisateur = defi.compte().id();
+            boolean valide = facteurs != null ? facteurs.verifier(utilisateur,code,false)
+                    : periode > dernierCodeUtilise.getOrDefault(utilisateur,-1L)
+                    && totp.validateOneTimePassword(cle, maintenant, code);
+            if (!valide) {
+                if (facteurs!=null) planning.tracer(0,"ECHEC_TOTP",utilisateur,"Second facteur refusé");
                 if (defi.essais() < 2) {
                     defis.put(id, new Defi(defi.compte(), defi.expiration(), defi.essais() + 1));
                 }
                 throw ErreurApi.authentification();
             }
-            dernierCodeUtilise = periode;
+            if (facteurs == null) dernierCodeUtilise.put(utilisateur,periode);
             limites.succes(LimitesAuth.Action.SECOND_FACTEUR, compteId);
             return jetons.ouvrir(defi.compte());
         } catch (InvalidKeyException e) {

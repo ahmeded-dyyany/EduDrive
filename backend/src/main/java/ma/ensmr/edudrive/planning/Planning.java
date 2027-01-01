@@ -11,7 +11,13 @@ import java.util.stream.Collectors;
 
 // Contrat de persistance. L'adaptateur H2 est limité au profil p1.
 public interface Planning {
-    enum Statut { CONFIRMEE, EN_COURS, TERMINEE, ANNULEE, ABSENT }
+    enum Statut { DEMANDEE, PLANIFIEE, CONFIRMEE, EN_COURS, TERMINEE, ANNULEE, ABSENT }
+
+    default int delaiReservation(int defaut) { return defaut; }
+    default boolean flash(long eleve, long creneau) { return false; }
+    default void inviter(long eleve, long creneau) { }
+    default void cloreFlash(long creneau) { }
+    default java.util.Set<String> proches(String lieu) { return java.util.Set.of(); }
 
     record Creneau(long id, LocalDateTime debut, int dureeMinutes, String type,
                    long moniteurId, long vehiculeId, String lieu, boolean disponible) {

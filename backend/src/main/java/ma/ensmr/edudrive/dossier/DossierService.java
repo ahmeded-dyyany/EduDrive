@@ -149,6 +149,23 @@ class DossierService {
         return eleve(id);
     }
 
+    void joindre(long auteur, long id, Fichier photo) {
+        if (jdbc.sql("""
+                UPDATE signalement SET photo=?,mime_photo=?
+                WHERE id=? AND auteur_id=? AND vehicule_id IS NOT NULL AND statut<>'RESOLU'
+                """).params(photo.contenu(),photo.mime(),id,auteur).update()!=1) throw ErreurApi.introuvable("id");
+        planning.tracer(auteur,"PHOTO_INCIDENT",id,"Dépôt");
+    }
+
+    Fichier incident(long auteur, long id) {
+        var photo = jdbc.sql("""
+                SELECT mime_photo AS mime, photo AS contenu FROM signalement
+                WHERE id=? AND photo IS NOT NULL AND vehicule_id IS NOT NULL
+                """).param(id).query(Fichier.class).optional().orElseThrow(() -> ErreurApi.introuvable("id"));
+        planning.tracer(auteur,"PHOTO_INCIDENT",id,"Lecture");
+        return photo;
+    }
+
     void photo(long id, Fichier fichier) {
         eleve(id);
         jdbc.sql("""

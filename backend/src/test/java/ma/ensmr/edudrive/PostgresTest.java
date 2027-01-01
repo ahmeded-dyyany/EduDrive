@@ -123,6 +123,52 @@ class PostgresTest {
     }
 
     @Test
+    void cycleAutomatiqueEtRejeu() {
+        long id = reserver("cycle").corps().path("id").asLong();
+        assertThat(reserver("cycle").statut()).isEqualTo(200);
+        assertThat(jdbc.queryForList("select statut from historique_lecon where lecon_id=? order by id",String.class,id))
+                .containsExactly("DEMANDEE","PLANIFIEE","CONFIRMEE");
+        assertThatThrownBy(() -> jdbc.update("update reservation set statut='DEMANDEE' where id=?",id))
+                .isInstanceOf(DataAccessException.class);
+        verifierDebit();
+    }
+
+    @Test
+    void flashReserveAuxInvites() {
+        jdbc.update("insert into parametre(cle,valeur) values ('delai_reservation','365')");
+        try {
+            assertThat(reserver("trop-tot").corps().path("code").asString()).isEqualTo("DELAI_INSUFFISANT");
+            planning.inviter(101,501);
+            assertThat(lire(jeton,"/moi/flash").get(0).path("creneauId").asLong()).isEqualTo(501);
+            jdbc.update("update place_flash set expiration=now()-interval '1 second'");
+            assertThat(reserver("expire").corps().path("code").asString()).isEqualTo("DELAI_INSUFFISANT");
+            planning.inviter(101,501);
+            assertThat(reserver("valide").statut()).isEqualTo(201);
+            assertThat(lire(jeton,"/moi/flash").size()).isZero();
+            verifierDebit();
+        } finally {
+            jdbc.update("delete from parametre where cle='delai_reservation'");
+            jdbc.update("delete from place_flash");
+        }
+    }
+
+    @Test
+    void filDuDossierEtPreferences() {
+        String secretaire = connexion("secretaire");
+        var message = Map.of("texte","Pièce déposée");
+        var creation = post(jeton,"/moi/messages-dossier",message);
+        assertThat(creation.statut()).isEqualTo(200);
+        var fil = lire(secretaire,"/dossiers/101/messages");
+        var dernier = fil.get(fil.size()-1);
+        assertThat(dernier.path("id")).isEqualTo(creation.corps().path("id"));
+        assertThat(dernier.path("texte").asString()).isEqualTo("Pièce déposée");
+        assertThat(post(connexion("eleve2"),"/dossiers/101/messages",message).statut()).isEqualTo(403);
+        client.put().uri("/moi/preferences/types").headers(h -> h.setBearerAuth(jeton))
+                .body(Map.of("famille","MESSAGE","actif",false)).retrieve().toBodilessEntity();
+        assertThat(lire(jeton,"/moi/preferences/types").path("MESSAGE").asBoolean()).isFalse();
+    }
+
+    @Test
     void deuxForfaitsMemeVehicule() throws Exception {
         var autre = client.post().uri("/auth/connexion")
                 .body(Map.of("contact", "eleve2@demo.test", "motDePasse", motDePasse))
@@ -740,6 +786,17 @@ class PostgresTest {
         String code = String.format("%06d",totp.generateOneTimePassword(cle,java.time.Instant.now()));
         String admin = post(null,"/auth/totp",Map.of("defiId",defi.corps().path("defiId").asString(),"code",code))
                 .corps().path("accessToken").asString();
+        client.put().uri("/admin/ecole").headers(h -> h.setBearerAuth(admin))
+                .body(Map.of("nom","Ecole","adresse","Casa","horaires",Map.of("lundi","09-17")))
+                .retrieve().toBodilessEntity();
+        assertThat(lire(admin,"/admin/ecole").path("horaires").path("lundi").asString()).isEqualTo("09-17");
+        client.put().uri("/admin/delai-reservation").headers(h -> h.setBearerAuth(admin))
+                .body(Map.of("jours",2)).retrieve().toBodilessEntity();
+        assertThat(lire(admin,"/admin/delai-reservation").path("jours").asInt()).isEqualTo(2);
+        jdbc.update("delete from parametre where cle='delai_reservation'");
+        var pdf = client.get().uri("/statistiques/rapport.pdf?periode=MOIS&date=2027-01-01")
+                .headers(h -> h.setBearerAuth(admin)).retrieve().body(byte[].class);
+        assertThat(pdf).startsWith("%PDF".getBytes());
         var type = Map.of("nom","Perfectionnement", "categorie","B","durees",List.of(30,60));
         assertThat(post(jeton,"/admin/types-lecon",type).statut()).isEqualTo(403);
         assertThat(post(admin,"/admin/types-lecon",type).statut()).isEqualTo(201);

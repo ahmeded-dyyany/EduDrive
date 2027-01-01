@@ -27,6 +27,45 @@ class NotificationsController {
     record Inscription(UUID id) {}
     record Preferences(@NotNull Boolean push) {}
 
+    enum Famille { GENERAL, EXAMEN, MESSAGE, FORFAIT, PLANNING }
+    record Choix(@NotNull Famille famille, @NotNull Boolean actif) {}
+
+    @GetMapping("/moi/preferences/types")
+    java.util.Map<Famille,Boolean> types(@AuthenticationPrincipal Jwt jwt) {
+        var choix = new java.util.EnumMap<Famille,Boolean>(Famille.class);
+        for (var f : Famille.values()) choix.put(f,true);
+        jdbc.sql("SELECT canal,active FROM preference WHERE utilisateur_id=? AND left(canal,5)='PUSH_'")
+                .param(acteur(jwt)).query((rs,i) -> new Choix(Famille.valueOf(rs.getString(1).substring(5)),rs.getBoolean(2)))
+                .list().forEach(c -> choix.put(c.famille(),c.actif()));
+        return choix;
+    }
+
+    @PutMapping("/moi/preferences/types")
+    void choisir(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Choix c) {
+        jdbc.sql("""
+                INSERT INTO preference(utilisateur_id,canal,active) VALUES (?,?,?)
+                ON CONFLICT(utilisateur_id,canal) DO UPDATE SET active=excluded.active
+                """).params(acteur(jwt),"PUSH_"+c.famille(),c.actif()).update();
+        if (!c.actif()) {
+            jdbc.sql("""
+                    DELETE FROM envoi_push p USING notification n WHERE p.notification_id=n.id
+                    AND n.destinataire_id=? AND n.famille=? AND p.envoye_le IS NULL
+                    """).params(acteur(jwt),c.famille().name()).update();
+        }
+    }
+
+    @GetMapping("/moi/flash")
+    java.util.List<java.util.Map<String,Object>> offres(@AuthenticationPrincipal Jwt jwt) {
+        return jdbc.sql("""
+                SELECT c.id AS "creneauId", c.moniteur_id AS "moniteurId", c.vehicule_id AS "vehiculeId",
+                       c.duree_minutes AS "dureeMinutes", c.debut, c.lieu, f.expiration
+                FROM place_flash f JOIN offre c ON c.id=f.creneau_id JOIN flotte v ON v.id=c.vehicule_id
+                WHERE f.eleve_id=? AND f.expiration>now() AND c.debut>localtimestamp AND c.valide AND v.disponible
+                  AND NOT EXISTS(SELECT FROM reservation r WHERE r.creneau_id=c.id AND r.statut<>'ANNULEE')
+                ORDER BY f.expiration
+                """).param(acteur(jwt)).query().listOfRows();
+    }
+
     private long acteur(Jwt jwt) { return Long.parseLong(jwt.getSubject()); }
 
     @PostMapping("/moi/appareils")

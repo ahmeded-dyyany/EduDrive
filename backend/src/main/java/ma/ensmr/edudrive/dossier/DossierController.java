@@ -98,6 +98,17 @@ class DossierController {
         dossiers.decision(acteur(jwt), id, nature, d.revision(), d.valider());
     }
 
+    @PutMapping(value="/signalements/{id}/photo",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void joindre(@AuthenticationPrincipal Jwt jwt,@PathVariable long id,@RequestPart MultipartFile fichier) throws IOException {
+        dossiers.joindre(acteur(jwt),id,verifier(fichier,true));
+    }
+
+    @GetMapping("/signalements/{id}/photo")
+    ResponseEntity<byte[]> incident(@AuthenticationPrincipal Jwt jwt,@PathVariable long id) {
+        return lire(dossiers.incident(acteur(jwt),id));
+    }
+
     private ResponseEntity<byte[]> lire(Fichier fichier) {
         return ResponseEntity.ok().contentType(MediaType.parseMediaType(fichier.mime()))
                 .cacheControl(CacheControl.noStore()).header(HttpHeaders.CONTENT_DISPOSITION, "attachment")

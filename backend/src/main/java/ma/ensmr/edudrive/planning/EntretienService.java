@@ -34,7 +34,20 @@ class EntretienService {
     }
 
     void verifier(long id) {
-        if (!depasse(id)) return;
+        if (!depasse(id)) {
+            int km = planning.kilometrage(id);
+            var limite = LocalDate.now(horloge).plusDays(7);
+            for (var e : gestion.echeances(id)) {
+                if ((e.kmLimite()!=null && e.kmLimite()-km<=500)
+                        || (e.dateLimite()!=null && !e.dateLimite().isAfter(limite))) {
+                    for (long admin : comptes.actifs(Role.ADMINISTRATEUR)) {
+                        planning.alerter(admin,"PREAVIS-"+id+"-"+e.kmLimite()+"-"+e.dateLimite(),
+                                "Entretien à prévoir pour le véhicule "+id+" sous 7 jours ou 500 km.");
+                    }
+                }
+            }
+            return;
+        }
         var voiture = planning.parc().stream().filter(v -> v.id()==id && v.etat().equals("DISPONIBLE")).findFirst();
         if (voiture.isEmpty()) return;
         planning.etatVehicule(id,"MAINTENANCE");

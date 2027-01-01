@@ -41,6 +41,44 @@ class PlanningPostgres extends PlanningJdbc {
 
     protected String colonneRevision() { return "version"; }
 
+    @Override
+    public int delaiReservation(int defaut) {
+        return jdbc.sql("SELECT valeur::integer FROM parametre WHERE cle='delai_reservation'")
+                .query(Integer.class).optional().orElse(defaut);
+    }
+
+    @Override
+    public long confirmer(long eleve, long creneau, String operation) {
+        long id = jdbc.sql("""
+                INSERT INTO reservation(eleve_id,creneau_id,creneau_reserve,operation_id,statut)
+                VALUES (?,?,?,?,'DEMANDEE') RETURNING id
+                """).params(eleve,creneau,creneau,operation).query(Long.class).single();
+        jdbc.sql("UPDATE reservation SET statut='PLANIFIEE' WHERE id=?").param(id).update();
+        jdbc.sql("UPDATE reservation SET statut='CONFIRMEE' WHERE id=?").param(id).update();
+        return id;
+    }
+
+    @Override
+    public void inviter(long eleve, long creneau) {
+        jdbc.sql("""
+                INSERT INTO place_flash(eleve_id,creneau_id,expiration)
+                VALUES (?,?,clock_timestamp()+interval '10 minutes')
+                ON CONFLICT (creneau_id,eleve_id) DO UPDATE SET expiration=excluded.expiration
+                """).params(eleve,creneau).update();
+    }
+
+    @Override
+    public boolean flash(long eleve, long creneau) {
+        return jdbc.sql("""
+                SELECT EXISTS(SELECT FROM place_flash WHERE eleve_id=? AND creneau_id=? AND expiration>clock_timestamp())
+                """).params(eleve,creneau).query(Boolean.class).single();
+    }
+
+    @Override
+    public void cloreFlash(long creneau) {
+        jdbc.sql("DELETE FROM place_flash WHERE creneau_id=? OR expiration<=now()").param(creneau).update();
+    }
+
     // Les opérations multi-créneaux (report, arbitrage...) sont exclusives.
     public void verrouiller() {
         jdbc.sql("SELECT pg_advisory_xact_lock(31001)").query().listOfRows();
@@ -73,6 +111,18 @@ class PlanningPostgres extends PlanningJdbc {
                 FROM lieu WHERE nom = ?
                 """).param(c.debut()).param(c.fin()).param(ignorer).param(c.lieu()).query(Boolean.class).single();
         return complet ? ErreurApi.conflit("LIEU_OCCUPE", "La capacité du lieu est atteinte.", "lieu") : null;
+    }
+
+    @Override
+    public java.util.Set<String> proches(String lieu) {
+        if (lieu==null) return java.util.Set.of();
+        return java.util.Set.copyOf(jdbc.sql("""
+                SELECT b.nom FROM lieu a CROSS JOIN lieu b
+                WHERE lower(a.nom)=lower(?) AND a.latitude IS NOT NULL AND b.latitude IS NOT NULL
+                AND sin(radians(b.latitude-a.latitude)/2)^2
+                    +cos(radians(a.latitude))*cos(radians(b.latitude))*sin(radians(b.longitude-a.longitude)/2)^2
+                    <= sin(5.0/(2*6371))^2
+                """).param(lieu).query(String.class).list());
     }
 
     @Override
@@ -250,8 +300,11 @@ class PlanningPostgres extends PlanningJdbc {
     private record PieceARevoir(long id, String nature, long revision, String motif) {}
 
     public void tracer(long auteur, String action, long cible, String detail) {
-        jdbc.sql("INSERT INTO audit (auteur_id,action,cible,motif) VALUES (NULLIF(?,0),?,?,?)")
-                .params(auteur, action, cible, detail).update();
+        var contexte = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        String ip = contexte instanceof org.springframework.web.context.request.ServletRequestAttributes requete
+                ? requete.getRequest().getRemoteAddr() : null;
+        jdbc.sql("INSERT INTO audit (auteur_id,action,cible,motif,ip) VALUES (NULLIF(?,0),?,?,?,?::inet)")
+                .params(auteur, action, cible, detail).param(ip).update();
         if (FluxPlanning.CHANGEMENTS.contains(action)) evenements.publishEvent(new FluxPlanning.Changement(null));
     }
 
@@ -265,7 +318,8 @@ class PlanningPostgres extends PlanningJdbc {
 
     @Override
     public void notifier(long destinataireId, long leconId, String message) {
-        super.notifier(destinataireId, leconId, message);
+        jdbc.sql("INSERT INTO notification(destinataire_id,lecon_id,message,famille) VALUES (?,?,?,'PLANNING')")
+                .params(destinataireId,leconId,message).update();
         evenements.publishEvent(new FluxPlanning.Changement(destinataireId));
     }
 
@@ -273,7 +327,14 @@ class PlanningPostgres extends PlanningJdbc {
     public void alerter(long dest, String cle, String message) {
         if (jdbc.sql("INSERT INTO alerte (destinataire,cle) VALUES (?,?) ON CONFLICT DO NOTHING")
                 .params(dest,cle).update() == 1) {
-            jdbc.sql("INSERT INTO notification (destinataire_id,message) VALUES (?,?)").params(dest,message).update();
+            String famille = switch (cle.split("-",2)[0]) {
+                case "EXAMEN","CONVOCATION","RESULTAT","PRET" -> "EXAMEN";
+                case "MESSAGE","ANNONCE" -> "MESSAGE";
+                case "SOLDE","FIN" -> "FORFAIT";
+                default -> "GENERAL";
+            };
+            jdbc.sql("INSERT INTO notification (destinataire_id,message,famille) VALUES (?,?,?)")
+                    .params(dest,message,famille).update();
             evenements.publishEvent(new FluxPlanning.Changement(dest));
         }
     }
