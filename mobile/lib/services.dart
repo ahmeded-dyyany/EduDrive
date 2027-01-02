@@ -4,8 +4,11 @@ import 'commun/data/client_api.dart';
 import 'commun/data/faux_serveur.dart';
 import 'commun/data/reglages.dart';
 import 'commun/data/stockage.dart';
+import 'connexion/data/compte_api.dart';
+import 'connexion/data/compte_faux.dart';
 import 'connexion/data/connexion_api.dart';
 import 'connexion/data/connexion_fausse.dart';
+import 'connexion/domain/compte.dart';
 import 'connexion/domain/session.dart';
 import 'eleve/data/eleve_api.dart';
 import 'eleve/data/eleve_faux.dart';
@@ -23,6 +26,7 @@ class Services {
   const Services({
     required this.faussesDonnees,
     required this.connexion,
+    required this.compte,
     required this.eleve,
     required this.moniteur,
     required this.livret,
@@ -34,6 +38,7 @@ class Services {
     return Services(
       faussesDonnees: true,
       connexion: ConnexionFausse(faux),
+      compte: CompteFaux(faux),
       eleve: EleveFaux(faux),
       moniteur: MoniteurFaux(faux),
       livret: LivretFaux(faux),
@@ -55,6 +60,7 @@ class Services {
     return Services(
       faussesDonnees: false,
       connexion: ConnexionApi(api),
+      compte: CompteApi(api),
       eleve: EleveApi(api),
       moniteur: MoniteurApi(api),
       livret: LivretApi(api),
@@ -77,6 +83,7 @@ class Services {
 
   final bool faussesDonnees;
   final ServiceConnexion connexion;
+  final DepotCompte compte;
   final DepotEleve eleve;
   final DepotMoniteur moniteur;
   final DepotLivret livret;

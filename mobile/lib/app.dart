@@ -173,6 +173,7 @@ class _EduDriveAppState extends State<EduDriveApp> {
       default:
         return ConnexionPage(
           service: _services.connexion,
+          compte: _services.compte,
           actions: [
             IconButton(
               tooltip: 'Réglages',

@@ -14,12 +14,20 @@ class EleveFaux implements DepotEleve {
 
   int get _eleve => serveur.idConnecte!;
 
+  int get _solde =>
+      serveur.soldes[_eleve] ??
+      (throw const EchecApi(
+        statut: 422,
+        code: 'FORFAIT_ABSENT',
+        message: 'Aucun forfait attribué.',
+      ));
+
   @override
   Future<Forfait> forfait() async {
     await serveur.attendre();
     final maintenant = DateTime.now();
     return Forfait(
-      soldeMinutes: serveur.soldes[_eleve]!,
+      soldeMinutes: _solde,
       finValidite: maintenant.add(const Duration(days: 60)),
       minutesInitiales: 120,
       examensBlancs: 1,
@@ -53,7 +61,7 @@ class EleveFaux implements DepotEleve {
       id: serveur.operations[cle]!,
       statut: 'CONFIRMEE',
       dureeMinutes: creneau.dureeMinutes,
-      soldeMinutes: serveur.soldes[_eleve]!,
+      soldeMinutes: _solde,
     );
   }
 
@@ -71,7 +79,7 @@ class EleveFaux implements DepotEleve {
         champ: 'vehiculeId',
       );
     }
-    final reste = serveur.soldes[_eleve]! - creneau.dureeMinutes;
+    final reste = _solde - creneau.dureeMinutes;
     if (reste < 0) {
       throw const EchecApi(
         statut: 422,

@@ -9,12 +9,6 @@ void main() {
   late FauxServeur serveur;
   setUp(() => serveur = FauxServeur());
 
-  Future<void> appuyer(WidgetTester tester, String texte) async {
-    await tester.ensureVisible(find.text(texte));
-    await tester.tap(find.text(texte));
-    await tester.pumpAndSettle();
-  }
-
   Future<void> ouvrirCreneau(
     WidgetTester tester,
     String contact,

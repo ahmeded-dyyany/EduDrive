@@ -2,12 +2,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../commun/domain/echec_api.dart';
 import '../../commun/presentation/composants.dart';
+import '../domain/compte.dart';
 import '../domain/session.dart';
+import 'activation_page.dart';
+import 'inscription_page.dart';
 
 class ConnexionPage extends StatefulWidget {
   const ConnexionPage({
     super.key,
     required this.service,
+    required this.compte,
     required this.onSession,
     required this.onDefi,
     this.message,
@@ -16,6 +20,7 @@ class ConnexionPage extends StatefulWidget {
   });
 
   final ServiceConnexion service;
+  final DepotCompte compte;
   final void Function(Session session) onSession;
   final void Function(DefiTotp defi) onDefi;
 
@@ -41,6 +46,9 @@ class _ConnexionPageState extends State<ConnexionPage> {
     _motDePasse.dispose();
     super.dispose();
   }
+
+  void _ouvrir(Widget page) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
 
   Future<void> _connecter() async {
     FocusManager.instance.primaryFocus?.unfocus();
@@ -111,6 +119,20 @@ class _ConnexionPageState extends State<ConnexionPage> {
               texte: 'Se connecter',
               enCours: _enCours,
               onPressed: _connecter,
+            ),
+            const SizedBox(height: 16),
+            OutlinedButton(
+              onPressed: () => _ouvrir(InscriptionPage(depot: widget.compte)),
+              child: const Text('Créer un compte'),
+            ),
+            TextButton(
+              onPressed: () => _ouvrir(
+                ActivationPage(
+                  depot: widget.compte,
+                  contact: _contact.text.trim(),
+                ),
+              ),
+              child: const Text('J’ai reçu un code'),
             ),
             if (widget.pied != null) ...[
               const SizedBox(height: 16),

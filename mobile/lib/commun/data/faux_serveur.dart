@@ -9,6 +9,15 @@ class FauxServeur {
   static const motDePasse = 'DemoEdu!26';
   static const codeTotp = '123456';
 
+  /// Code envoyé pour activer un compte.
+  static const codeContact = '123456';
+
+  static const nonAuthentifie = EchecApi(
+    statut: 401,
+    code: 'AUTH_INVALIDE',
+    message: 'Authentification invalide ou expirée.',
+  );
+
   /// Mêmes noms que le référentiel du backend.
   static const competences = [
     'Démarrage',
@@ -23,7 +32,7 @@ class FauxServeur {
     'Manoeuvres',
   ];
 
-  static const _comptes = {
+  final comptes = {
     'eleve1@demo.test': (id: 101, role: 'ELEVE', nom: 'Sara'),
     'eleve2@demo.test': (id: 102, role: 'ELEVE', nom: 'Yassine'),
     'eleve3@demo.test': (id: 104, role: 'ELEVE', nom: 'Lina'),
@@ -32,6 +41,14 @@ class FauxServeur {
     'secretaire@demo.test': (id: 401, role: 'SECRETAIRE', nom: 'Nora'),
     'admin@demo.test': (id: 402, role: 'ADMINISTRATEUR', nom: 'Rania'),
   };
+
+  /// Mots de passe différents de [motDePasse].
+  final motsDePasse = <String, String>{};
+
+  /// Comptes créés mais pas encore activés.
+  final inactifs = <String>{};
+
+  static String cleContact(String contact) => contact.trim().toLowerCase();
 
   int? idConnecte;
 
@@ -56,7 +73,7 @@ class FauxServeur {
     );
   }
 
-  final creneaux = [
+  late final creneaux = [
     for (final (id, heure, duree, type, moniteur, vehicule, lieu) in const [
       (501, 10, 60, 'Circuit', 201, 301, 'Circuit A'),
       (502, 10, 60, 'Circuit', 202, 301, 'Circuit B'),
@@ -93,8 +110,7 @@ class FauxServeur {
     ),
   ];
 
-  static String _nom(int id) =>
-      _comptes.values.firstWhere((c) => c.id == id).nom;
+  String _nom(int id) => comptes.values.firstWhere((c) => c.id == id).nom;
 
   /// Ajoute une leçon confirmée. Ne change pas le solde.
   Seance ajouterLecon(Creneau creneau, int eleveId) {
@@ -137,13 +153,12 @@ class FauxServeur {
     String contact,
     String motDePasseSaisi,
   ) {
-    final compte = _comptes[contact.trim().toLowerCase()];
-    if (compte == null || motDePasseSaisi != motDePasse) {
-      throw const EchecApi(
-        statut: 401,
-        code: 'AUTH_INVALIDE',
-        message: 'Authentification invalide ou expirée.',
-      );
+    final cle = cleContact(contact);
+    final compte = comptes[cle];
+    if (compte == null ||
+        inactifs.contains(cle) ||
+        motDePasseSaisi != (motsDePasse[cle] ?? motDePasse)) {
+      throw nonAuthentifie;
     }
     return compte;
   }
