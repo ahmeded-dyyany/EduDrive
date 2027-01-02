@@ -46,4 +46,4 @@ flutter test test_api/contrat_test.dart --dart-define=API_URL=http://127.0.0.1:8
 
 ## Raccorder les écrans de P4
 
-Remplir `entreesP4` dans `lib/main.dart`. Les écrans reçoivent le client déjà connecté : `lire`, `envoyer` (POST), `modifier` (PUT), `envoyerFichier`, `lireOctets`. Les erreurs sont des `EchecApi`, à afficher avec `messageErreur(e)`.
+Remplir `entreesP4` dans `lib/main.dart`. Les écrans reçoivent le client déjà connecté : `lire`, `envoyer` (POST), `modifier` (PUT), `supprimer` (DELETE), `envoyerFichier`, `lireOctets`. Les erreurs sont des `EchecApi`, à afficher avec `messageErreur(e)`.

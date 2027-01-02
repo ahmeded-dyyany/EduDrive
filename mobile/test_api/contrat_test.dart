@@ -30,6 +30,7 @@ void main() {
     final eleve2 = EleveApi(await ouvrir('eleve2@demo.test'));
     expect((await eleve1.forfait()).soldeMinutes, 120);
     final c501 = (await eleve1.creneaux()).firstWhere((c) => c.id == 501);
+    expect(c501.moniteur, 'Amine');
     final c502 = (await eleve2.creneaux()).firstWhere((c) => c.id == 502);
 
     final premiere = await eleve1.reserver(c501, 'test-api-1');

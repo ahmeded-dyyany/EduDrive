@@ -23,6 +23,7 @@ class Creneau {
     required this.dureeMinutes,
     required this.type,
     required this.moniteurId,
+    required this.moniteur,
     required this.vehiculeId,
     required this.lieu,
   });
@@ -32,6 +33,7 @@ class Creneau {
   final int dureeMinutes;
   final String type;
   final int moniteurId;
+  final String moniteur;
   final int vehiculeId;
   final String lieu;
 }

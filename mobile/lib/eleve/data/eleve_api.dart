@@ -32,6 +32,7 @@ class EleveApi implements DepotEleve {
       dureeMinutes: json['dureeMinutes'] as int,
       type: json['type'] as String,
       moniteurId: json['moniteurId'] as int,
+      moniteur: json['moniteur'] as String,
       vehiculeId: json['vehiculeId'] as int,
       lieu: json['lieu'] as String,
     ),

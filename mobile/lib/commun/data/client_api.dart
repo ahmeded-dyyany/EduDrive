@@ -45,6 +45,9 @@ class ClientApi {
   Future<Object?> modifier(String chemin, Object corps) async =>
       _json(await _proteger(() => _requete('PUT', chemin, corps: corps)));
 
+  Future<Object?> supprimer(String chemin) async =>
+      _json(await _proteger(() => _requete('DELETE', chemin)));
+
   /// Lit un PDF, un CSV ou une image, sans le transformer en texte.
   Future<Uint8List> lireOctets(
     String chemin, [

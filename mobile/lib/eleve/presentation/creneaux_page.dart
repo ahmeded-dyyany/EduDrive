@@ -57,7 +57,7 @@ class _CreneauxPageState extends State<CreneauxPage> {
               title: Text(formaterDateHeure(creneau.debut)),
               subtitle: Text(
                 '${creneau.type} · ${creneau.lieu}\n'
-                'Moniteur ${creneau.moniteurId} · '
+                'Moniteur ${creneau.moniteur} · '
                 'Véhicule ${creneau.vehiculeId}',
               ),
               isThreeLine: true,

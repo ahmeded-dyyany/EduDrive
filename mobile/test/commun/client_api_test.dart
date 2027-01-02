@@ -154,6 +154,7 @@ void main() {
         dureeMinutes: 60,
         type: 'Circuit',
         moniteurId: 201,
+        moniteur: 'Amine',
         vehiculeId: 301,
         lieu: 'Circuit A',
       ),
@@ -177,6 +178,22 @@ void main() {
     expect(await api.modifier('/admin/delai-reservation', {'jours': 3}), {
       'jours': 3,
     });
+    expect(essais, ['Bearer acces1', 'Bearer acces2']);
+  });
+
+  test('DELETE : sans corps, jeton et un seul renouvellement', () async {
+    final essais = <String?>[];
+    final api = await client((requete) async {
+      if (requete.url.path == '/auth/renouvellement') {
+        return json(200, jetons(2));
+      }
+      expect(requete.method, 'DELETE');
+      expect(requete.url.path, '/admin/horaires-connexion/SECRETAIRE');
+      expect(requete.body, isEmpty);
+      essais.add(requete.headers['Authorization']);
+      return essais.length == 1 ? json(401, {}) : http.Response('', 204);
+    });
+    expect(await api.supprimer('/admin/horaires-connexion/SECRETAIRE'), isNull);
     expect(essais, ['Bearer acces1', 'Bearer acces2']);
   });
 
@@ -231,10 +248,11 @@ void main() {
   });
 
   test(
-    'PUT, fichier et octets : mêmes erreurs et même fin de session',
+    'PUT, DELETE, fichier et octets : mêmes erreurs et même fin de session',
     () async {
       final appels = <Future<Object?> Function(ClientApi)>[
         (api) => api.modifier('/x', {}),
+        (api) => api.supprimer('/x'),
         (api) => api.lireOctets('/x'),
         (api) => api.envoyerFichier(
           '/x',

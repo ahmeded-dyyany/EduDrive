@@ -71,6 +71,7 @@ class FauxServeur {
         dureeMinutes: duree,
         type: type,
         moniteurId: moniteur,
+        moniteur: _nom(moniteur),
         vehiculeId: vehicule,
         lieu: lieu,
       ),
@@ -92,7 +93,8 @@ class FauxServeur {
     ),
   ];
 
-  String nom(int id) => _comptes.values.firstWhere((c) => c.id == id).nom;
+  static String _nom(int id) =>
+      _comptes.values.firstWhere((c) => c.id == id).nom;
 
   /// Ajoute une leçon confirmée. Ne change pas le solde.
   Seance ajouterLecon(Creneau creneau, int eleveId) {
@@ -103,9 +105,9 @@ class FauxServeur {
       dureeMinutes: creneau.dureeMinutes,
       statut: 'CONFIRMEE',
       eleveId: eleveId,
-      eleve: nom(eleveId),
+      eleve: _nom(eleveId),
       moniteurId: creneau.moniteurId,
-      moniteur: nom(creneau.moniteurId),
+      moniteur: creneau.moniteur,
       vehiculeId: creneau.vehiculeId,
       lieu: creneau.lieu,
     );
