@@ -38,6 +38,11 @@ class _ReportPageState extends State<ReportPage> with Envoi {
     super.dispose();
   }
 
+  void _choisir(Creneau creneau) => setState(() {
+    _choix = creneau;
+    erreur = null;
+  });
+
   void _demander() {
     final choix = _choix;
     final motif = _motif.text.trim();
@@ -150,7 +155,7 @@ class _ReportPageState extends State<ReportPage> with Envoi {
                 subtitle: Text('${c.type} · ${c.lieu}\nMoniteur ${c.moniteur}'),
                 isThreeLine: true,
                 trailing: Text('${c.dureeMinutes} min'),
-                onTap: enCours ? null : () => setState(() => _choix = c),
+                onTap: enCours ? null : () => _choisir(c),
               ),
           ],
         ),

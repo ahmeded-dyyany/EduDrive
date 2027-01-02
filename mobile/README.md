@@ -22,6 +22,8 @@ Le script lance le backend P1, l'émulateur et l'application. Il prend le port 8
 
 Un choix fait dans les Réglages est gardé et passe avant la ligne de commande.
 
+En fausses données, le code d'activation et de mot de passe oublié est `123456`. Avec le vrai backend de démo, il s'affiche dans la console du serveur.
+
 ## Vrai téléphone
 
 **Par câble USB (conseillé).** Le backend reste privé sur le PC. Avec le backend sur le port 8081 :

@@ -40,6 +40,7 @@ void main() {
     expect(find.textContaining('Saisissez un motif'), findsOneWidget);
 
     await choisir(tester, '30 min');
+    expect(find.textContaining('Saisissez un motif'), findsNothing);
     await appuyer(tester, 'Demander le report');
     expect(find.textContaining('Report accepté.'), findsOneWidget);
 

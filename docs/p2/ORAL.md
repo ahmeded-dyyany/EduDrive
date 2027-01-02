@@ -2,7 +2,7 @@
 
 ## Mon travail en une minute
 
-J'ai fait l'application mobile commune, la connexion, l'espace élève et l'espace moniteur. L'application affiche et envoie. Le serveur de P1 décide : droits, conflits et solde.
+J'ai fait l'application mobile commune, l'inscription, la connexion, l'espace élève et l'espace moniteur. L'application affiche et envoie. Le serveur de P1 décide : droits, conflits et solde.
 
 ## Comment le code est rangé
 
@@ -22,6 +22,8 @@ Les fichiers à savoir ouvrir :
 - `commun/data/client_api.dart` : le seul fichier qui parle HTTP.
 - `commun/presentation/composants.dart` : `Chargeur` montre chargement, vide, erreur ou succès.
 - `eleve/presentation/confirmation_page.dart` : la réservation et le conflit.
+- `eleve/presentation/annulation_page.dart` et `report_page.dart` : annuler ou déplacer une leçon.
+- `connexion/presentation/` : connexion, inscription, activation et mot de passe oublié.
 
 ## Le parcours d'une réservation
 
@@ -34,7 +36,13 @@ Si la place est prise, le serveur répond 409. L'application montre le message, 
 
 Si le réseau coupe, on ne sait pas si la leçon est créée. L'application garde le même `operationId`. En réessayant, le serveur reconnaît la demande et renvoie la même leçon, sans second débit.
 
-## 15 questions possibles
+## Annuler ou reporter une leçon
+
+**Annuler.** L'application demande d'abord au serveur ce qui sera rendu (`GET /lecons/{id}/annulation`). Si c'est 0, la leçon est à moins de 24 h et j'affiche un avertissement. L'élève confirme, l'application envoie le `POST` et affiche le solde de la réponse.
+
+**Reporter.** L'élève choisit un créneau et écrit un motif. À 24 h ou plus, le serveur répond `ACCEPTEE`. À moins de 24 h, il répond `EN_ATTENTE` : la leçon garde sa date et le secrétariat décide. « Mes demandes » montre le résultat.
+
+## 20 questions possibles
 
 **1. Quand affichez-vous « Leçon confirmée » ?**
 Seulement après la réponse de succès du serveur. L'écran de résultat a besoin de cette réponse pour s'ouvrir.
@@ -80,3 +88,18 @@ Des tests automatiques sur les écrans, des tests des mêmes classes avec le vra
 
 **15. Que faudrait-il améliorer ?**
 Passer en HTTPS, signer l'APK avec notre propre clé et garder l'`operationId` même si l'application est fermée.
+
+**16. Comment l'application sait-elle qu'on est à moins de 24 h ?**
+Elle ne le calcule pas. L'heure du téléphone peut être fausse. Le serveur répond « 0 minute rendue » et j'affiche l'avertissement.
+
+**17. Où est le code d'activation ?**
+Le serveur l'envoie par e-mail, ou l'écrit dans sa console pour la démo. L'application ne le reçoit jamais dans la réponse : sinon, il ne prouverait rien.
+
+**18. Pourquoi dire « Si un compte existe » pour le mot de passe oublié ?**
+Pour ne pas révéler qui est inscrit. Le serveur répond pareil pour une adresse inconnue.
+
+**19. Et si le réseau coupe pendant une annulation ?**
+L'application ne dit pas « annulée ». Elle demande de vérifier dans « Mes leçons ». Si l'annulation était passée, le serveur refuse la seconde avec 409, donc rien n'est rendu deux fois.
+
+**20. Que fait l'élève si le secrétariat propose un autre créneau ?**
+La demande affiche « Autre créneau proposé » avec deux boutons, Accepter et Refuser. Le serveur revérifie la place avant de déplacer la leçon.

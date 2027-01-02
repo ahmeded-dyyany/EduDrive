@@ -4,6 +4,7 @@ import 'package:edudrive/commun/data/client_api.dart';
 import 'package:edudrive/commun/data/reglages.dart';
 import 'package:edudrive/commun/data/stockage.dart';
 import 'package:edudrive/commun/domain/echec_api.dart';
+import 'package:edudrive/connexion/data/compte_api.dart';
 import 'package:edudrive/connexion/data/connexion_api.dart';
 import 'package:edudrive/connexion/domain/session.dart';
 import 'package:edudrive/eleve/data/eleve_api.dart';
@@ -12,11 +13,11 @@ import 'package:edudrive/livret/domain/evaluation.dart';
 import 'package:edudrive/moniteur/data/moniteur_api.dart';
 import 'package:flutter_test/flutter_test.dart' hide Evaluation;
 
+ClientApi nouveauClient() =>
+    ClientApi(adresse: Reglages.parDefaut.adresse, stockage: StockageMemoire());
+
 Future<ClientApi> ouvrir(String contact) async {
-  final client = ClientApi(
-    adresse: Reglages.parDefaut.adresse,
-    stockage: StockageMemoire(),
-  );
+  final client = nouveauClient();
   await ConnexionApi(client).connecter(contact, 'DemoEdu!26');
   return client;
 }
@@ -47,6 +48,46 @@ void main() {
     // 90 minutes avec un solde de 60.
     final c506 = (await eleve1.creneaux()).firstWhere((c) => c.id == 506);
     await expectLater(eleve1.reserver(c506, 'test-api-3'), echec(422));
+
+    // Annulation à J+3 : 60 minutes rendues, puis seconde annulation refusée.
+    final apercu = await eleve1.apercuAnnulation(premiere.id);
+    expect(apercu.remboursementMinutes, 60);
+    expect((await eleve1.forfait()).soldeMinutes, 60);
+    expect((await eleve1.annuler(premiere.id)).soldeMinutes, 120);
+    await expectLater(eleve1.annuler(premiere.id), echec(409));
+    await expectLater(eleve2.annuler(premiere.id), echec(403));
+
+    // Report à plus de 24 h : accepté tout de suite, 30 minutes rendues.
+    expect(await eleve1.demandes(), isEmpty);
+    final seconde = await eleve1.reserver(c501, 'test-api-4');
+    final demande = await eleve1.reporter(seconde.id, 505, 'Plus court');
+    expect(demande.estAcceptee, isTrue);
+    expect((await eleve1.demandes()).single.id, demande.id);
+    expect((await eleve1.forfait()).soldeMinutes, 90);
+    final reportee = (await eleve1.lecons()).singleWhere(
+      (l) => l.id == seconde.id,
+    );
+    expect(reportee.creneauId, 505);
+  });
+
+  test('Compte : réponses sans fuite et refus du serveur', () async {
+    final depot = CompteApi(nouveauClient());
+    await expectLater(
+      depot.inscrire('Sara', 'eleve1@demo.test', 'DemoEdu!26'),
+      echec(409),
+    );
+    await expectLater(
+      depot.inscrire('Nadia', 'test-api@demo.test', 'faible'),
+      echec(422),
+    );
+    await depot.inscrire('Nadia', 'test-api@demo.test', 'DemoEdu!26');
+    await expectLater(depot.activer('test-api@demo.test', 'x'), echec(400));
+    await depot.renvoyerCode('test-api@demo.test');
+    await depot.demanderReinitialisation('inconnu@demo.test');
+    await expectLater(
+      depot.reinitialiser('inconnu@demo.test', '123456', 'DemoEdu!26'),
+      echec(401),
+    );
   });
 
   test('moniteur2 fait la leçon 700, eleve3 voit son livret', () async {
@@ -115,12 +156,7 @@ void main() {
   });
 
   test('Mauvais mot de passe et compte suspendu', () async {
-    final service = ConnexionApi(
-      ClientApi(
-        adresse: Reglages.parDefaut.adresse,
-        stockage: StockageMemoire(),
-      ),
-    );
+    final service = ConnexionApi(nouveauClient());
     await expectLater(service.connecter('eleve1@demo.test', 'x'), echec(401));
     await expectLater(
       service.connecter('suspendu@demo.test', 'DemoEdu!26'),

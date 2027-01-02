@@ -85,13 +85,51 @@ Branche `p2/integration-gestion`, créée depuis `main` avec le backend de P1 (a
 - **Non testé** : parcours à l'écran sur l'émulateur avec le nouveau backend, APK, profil `livraison`, Docker, vrais écrans de P4.
 - **À faire avec P4** : `EspaceGestion` redemande un code TOTP à l'administrateur, à retirer. Ses fichiers importent `flutter/material.dart`, l'application utilise `material_ui`.
 
+## Étape 11 — Écrans manquants (2 janvier 2027)
+Branche `p2/ecrans-manquants`, créée depuis `p2/integration-gestion`. Aucun fichier de `backend/` ni de P4 modifié.
+
+| Écran | Routes | Ce que voit l'utilisateur |
+|---|---|---|
+| Inscription | `POST /auth/inscription` | nom, contact, mot de passe deux fois |
+| Activation | `/auth/activation`, `/auth/activation/renvoi` | code à six chiffres, renvoi du code |
+| Mot de passe oublié | `/auth/mot-de-passe/oublie`, `/reinitialisation` | code, puis nouveau mot de passe |
+| Annulation | `GET` puis `POST /lecons/{id}/annulation` | avertissement à moins de 24 h, confirmation, solde du serveur |
+| Report | `POST /lecons/{id}/report` | motif et créneau, accepté ou en attente |
+| Suivi | `GET /modifications`, `/modifications/{id}/reponse` | acceptée, en attente, refusée, autre créneau proposé (accepter ou refuser) |
+
+- **Choix** : l'avertissement des 24 h vient du serveur (minutes rendues = 0), pas de l'horloge du téléphone. Après une coupure, l'application demande de vérifier avant de recommencer, car ces routes n'ont pas d'`operationId`.
+- **Nouveau compte** : sans forfait, l'accueil le dit au lieu d'afficher une panne.
+- **Fausses données** : le code reçu est toujours `123456`. Avec eleve3, la leçon 701 est à moins de 24 h et une demande refusée est déjà visible.
+
+### Testé
+- `flutter analyze` sans remarque, 65 tests automatiques.
+- `test_api/contrat_test.dart` avec le vrai backend, profils `p1` et `postgres` : 5 tests, dont annulation, report et refus de l'inscription.
+- À l'écran, émulateur pixel_flutter et vrai backend `p1` (port 8081). Le délai de réservation était mis à 0 jour au lancement (`EDUDRIVE_DELAIJOURS=0`) pour pouvoir réserver une leçon à moins de 24 h.
+
+| Parcours | Résultat | APK |
+|---|---|---|
+| Inscription, mauvais code, renvoi, activation | compte activé, code lu dans la console du serveur | debug |
+| Mot de passe oublié | ancien mot de passe refusé, nouveau accepté | debug |
+| eleve1 réserve, reporte vers 30 min, annule | 120 → 60 → 90 → 120 min | debug |
+| Report à moins de 24 h | en attente, puis créneau proposé, puis refusé | debug |
+| Annulation à moins de 24 h | avertissement, aucune minute rendue, solde 90 | debug |
+| moniteur2 : leçon 700, Freinage 4 | enregistré | debug |
+| eleve3 : livret, aucune demande | corrects | release |
+| eleve2 : réservation, mode avion pendant le report, nouvel essai | message clair, puis report accepté, 90 min | release |
+
+Les décisions du secrétariat ont été envoyées en ligne de commande, car son écran vient de P4.
+
+- **Corrigé pendant les essais** : libellé « Créneau demandé » trompeur après une proposition ; ancien message d'erreur qui restait après le choix d'un créneau.
+- **APK** : `EduDrive-rendu/EduDrive-P2-test.apk` sur le Bureau (release, signé avec la clé de debug). Adresse par défaut `http://10.0.2.2:8080`, à changer dans Réglages si le serveur est sur 8081.
+- **Non testé** : vrai e-mail ou SMS, vrai téléphone, acceptation d'un créneau proposé à l'écran avec le vrai serveur (test automatique seulement), profil `livraison`, thème sombre.
+
 ## Notes pour P1
 - Réglé par P1 : `GET /competences` donne le référentiel, l'application l'utilise.
 - Réglé par P1 : `GET /creneaux` donne le nom du moniteur. L'application l'affiche à la place de l'ID.
-- L'heure réelle renvoyée au démarrage (21:17) avait une heure de moins que le PC (22:17). À vérifier : zone `Africa/Casablanca`.
+- Heure réelle d'une heure de moins que le PC : expliqué. Le PC et l'émulateur sont à l'heure de Paris, et Java 21.0.13 place `Africa/Casablanca` une heure avant. Le calcul des 24 h suit l'heure de l'école. P1 doit confirmer que c'est voulu.
 
 ## Hors de cette livraison
-Inscription, activation, mot de passe oublié, annulation, report, notifications, langues : routes présentes dans le contrat pour la plupart, écrans non faits.
+Notifications, liste d'attente, connexion Google, langues : écrans non faits.
 
 ## Essais manuels par P2 sur l'émulateur
 Faits à la main par P2, en plus des essais ci-dessus. Tout fonctionne :

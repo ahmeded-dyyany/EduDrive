@@ -130,7 +130,7 @@ class _DemandesPageState extends State<DemandesPage> with Envoi {
             const SizedBox(height: 8),
             Text(suivi.lecon),
             Text(
-              '${demande.estProposee ? 'Créneau proposé' : 'Créneau demandé'}'
+              '${demande.estProposee ? 'Créneau proposé' : 'Nouveau créneau'}'
               ' : ${suivi.creneau}',
             ),
             Text('Motif : ${demande.motif}'),
