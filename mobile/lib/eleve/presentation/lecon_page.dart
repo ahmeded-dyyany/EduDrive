@@ -4,6 +4,7 @@ import '../../commun/presentation/composants.dart';
 import '../../lecons/domain/seance.dart';
 import '../domain/eleve.dart';
 import 'annulation_page.dart';
+import 'report_page.dart';
 
 /// Détail d'une leçon de l'élève, avec les actions possibles.
 class LeconPage extends StatelessWidget {
@@ -34,7 +35,18 @@ class LeconPage extends StatelessWidget {
           CarteSeance(seance: seance),
           const SizedBox(height: 16),
           // Le serveur vérifie l'heure et refuse une leçon déjà commencée.
-          if (seance.statut == 'CONFIRMEE')
+          if (seance.statut == 'CONFIRMEE') ...[
+            BoutonPrincipal(
+              texte: 'Reporter la leçon',
+              onPressed: () => ouvrir(
+                ReportPage(
+                  seance: seance,
+                  depot: depot,
+                  onReport: onChangement,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
             OutlinedButton(
               onPressed: () => ouvrir(
                 AnnulationPage(
@@ -44,8 +56,8 @@ class LeconPage extends StatelessWidget {
                 ),
               ),
               child: const Text('Annuler la leçon'),
-            )
-          else
+            ),
+          ] else
             const Encadre(message: 'Cette leçon ne peut plus être modifiée.'),
         ],
       ),

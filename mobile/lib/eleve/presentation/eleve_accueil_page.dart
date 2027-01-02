@@ -7,6 +7,7 @@ import '../../livret/domain/depot_livret.dart';
 import '../../livret/presentation/livret_page.dart';
 import '../domain/eleve.dart';
 import 'creneaux_page.dart';
+import 'demandes_page.dart';
 import 'lecon_page.dart';
 
 /// Écran 1 : solde et leçons.
@@ -67,6 +68,13 @@ class _EleveAccueilPageState extends State<EleveAccueilPage> {
         depot: widget.depot,
         onChangement: _recharger,
       ),
+    ),
+  );
+
+  void _ouvrirDemandes() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) =>
+          DemandesPage(depot: widget.depot, onChangement: _recharger),
     ),
   );
 
@@ -132,6 +140,11 @@ class _EleveAccueilPageState extends State<EleveAccueilPage> {
           OutlinedButton(
             onPressed: _ouvrirLivret,
             child: const Text('Mon livret'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: _ouvrirDemandes,
+            child: const Text('Mes demandes de report'),
           ),
           const SizedBox(height: 24),
           Text('Mes leçons', style: titres.titleLarge),

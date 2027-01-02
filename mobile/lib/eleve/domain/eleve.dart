@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import '../../lecons/domain/seance.dart';
+import 'demande.dart';
 
 class Forfait {
   const Forfait({
@@ -76,6 +77,12 @@ abstract interface class DepotEleve {
   /// Ce que l'annulation rendrait, sans rien modifier.
   Future<Annulation> apercuAnnulation(int leconId);
   Future<Annulation> annuler(int leconId);
+
+  Future<Demande> reporter(int leconId, int creneauId, String motif);
+  Future<List<Demande>> demandes();
+
+  /// Répond à un créneau proposé par le secrétariat.
+  Future<void> repondre(int demandeId, bool accepter);
 }
 
 /// Garde un `operationId` par créneau tant que la demande n'est pas réglée.

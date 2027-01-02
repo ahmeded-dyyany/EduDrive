@@ -2,6 +2,7 @@
 class Seance {
   const Seance({
     required this.id,
+    required this.creneauId,
     required this.type,
     required this.debut,
     required this.dureeMinutes,
@@ -18,6 +19,9 @@ class Seance {
   });
 
   final int id;
+
+  /// Créneau actuel. Il change après un report.
+  final int creneauId;
   final String type;
   final DateTime debut;
   final int dureeMinutes;
@@ -39,6 +43,7 @@ class Seance {
     int? dureeReelleMinutes,
   }) => Seance(
     id: id,
+    creneauId: creneauId,
     type: type,
     debut: debut,
     dureeMinutes: dureeMinutes,

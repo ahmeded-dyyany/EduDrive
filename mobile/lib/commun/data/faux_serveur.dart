@@ -1,3 +1,4 @@
+import '../../eleve/domain/demande.dart';
 import '../../eleve/domain/eleve.dart';
 import '../../lecons/domain/seance.dart';
 import '../../livret/domain/evaluation.dart';
@@ -60,6 +61,18 @@ class FauxServeur {
 
   final evaluations = <Evaluation>[];
 
+  /// Demandes de report par numéro. La première montre un refus.
+  final demandes = {
+    1: const Demande(
+      id: 1,
+      leconId: 701,
+      cibleId: 505,
+      motif: 'Cours à l’université',
+      statut: 'REFUSEE',
+      reponse: 'Moniteur absent ce jour-là',
+    ),
+  };
+
   /// Pour les tests : réserve vraiment, puis simule une réponse perdue.
   bool perdreProchaineReponse = false;
 
@@ -97,6 +110,7 @@ class FauxServeur {
   late final lecons = <Seance>[
     Seance(
       id: 700,
+      creneauId: 510,
       type: 'Conduite en ville',
       debut: _jour(0, 0),
       dureeMinutes: 60,
@@ -111,6 +125,7 @@ class FauxServeur {
     // Demain à minuit, donc à moins de 24 h : annulation sans remboursement.
     Seance(
       id: 701,
+      creneauId: 507,
       type: 'Circuit',
       debut: _jour(1, 0),
       dureeMinutes: 60,
@@ -136,28 +151,33 @@ class FauxServeur {
 
   /// Ajoute une leçon confirmée. Ne change pas le solde.
   Seance ajouterLecon(Creneau creneau, int eleveId) {
-    final seance = Seance(
-      id: 700 + lecons.length,
-      type: creneau.type,
-      debut: creneau.debut,
-      dureeMinutes: creneau.dureeMinutes,
-      statut: 'CONFIRMEE',
-      eleveId: eleveId,
-      eleve: _nom(eleveId),
-      moniteurId: creneau.moniteurId,
-      moniteur: creneau.moniteur,
-      vehiculeId: creneau.vehiculeId,
-      lieu: creneau.lieu,
-    );
-    lecons.add(seance);
-    return seance;
+    final ajoutee = seance(700 + lecons.length, creneau, eleveId);
+    lecons.add(ajoutee);
+    return ajoutee;
   }
 
-  /// Vrai si l'élève, le moniteur ou le véhicule est déjà pris.
-  bool estPris(Creneau creneau, int eleveId) {
+  Seance seance(int id, Creneau creneau, int eleveId) => Seance(
+    id: id,
+    creneauId: creneau.id,
+    type: creneau.type,
+    debut: creneau.debut,
+    dureeMinutes: creneau.dureeMinutes,
+    statut: 'CONFIRMEE',
+    eleveId: eleveId,
+    eleve: _nom(eleveId),
+    moniteurId: creneau.moniteurId,
+    moniteur: creneau.moniteur,
+    vehiculeId: creneau.vehiculeId,
+    lieu: creneau.lieu,
+  );
+
+  /// Vrai si l'élève, le moniteur ou le véhicule est déjà pris, [sauf] par la
+  /// leçon à déplacer.
+  bool estPris(Creneau creneau, int eleveId, {int? sauf}) {
     final fin = creneau.debut.add(Duration(minutes: creneau.dureeMinutes));
     return lecons.any(
       (l) =>
+          l.id != sauf &&
           l.statut != 'ANNULEE' &&
           l.debut.isBefore(fin) &&
           creneau.debut.isBefore(
