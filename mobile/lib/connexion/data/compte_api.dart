@@ -23,4 +23,16 @@ class CompteApi implements DepotCompte {
   @override
   Future<void> renvoyerCode(String contact) =>
       client.envoyerSansJeton('/auth/activation/renvoi', {'contact': contact});
+
+  @override
+  Future<void> demanderReinitialisation(String contact) => client
+      .envoyerSansJeton('/auth/mot-de-passe/oublie', {'contact': contact});
+
+  @override
+  Future<void> reinitialiser(String contact, String code, String motDePasse) =>
+      client.envoyerSansJeton('/auth/mot-de-passe/reinitialisation', {
+        'contact': contact,
+        'code': code,
+        'motDePasse': motDePasse,
+      });
 }

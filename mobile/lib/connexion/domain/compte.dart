@@ -6,6 +6,10 @@ abstract interface class DepotCompte {
   Future<void> inscrire(String nom, String contact, String motDePasse);
   Future<void> activer(String contact, String code);
   Future<void> renvoyerCode(String contact);
+
+  /// Mot de passe oublié : envoie un code par e-mail si le compte existe.
+  Future<void> demanderReinitialisation(String contact);
+  Future<void> reinitialiser(String contact, String code, String motDePasse);
 }
 
 /// Règle du contrat P1. Le serveur la vérifie aussi.

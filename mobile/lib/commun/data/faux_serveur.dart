@@ -9,7 +9,7 @@ class FauxServeur {
   static const motDePasse = 'DemoEdu!26';
   static const codeTotp = '123456';
 
-  /// Code envoyé pour activer un compte.
+  /// Code envoyé pour activer un compte ou changer le mot de passe.
   static const codeContact = '123456';
 
   static const nonAuthentifie = EchecApi(

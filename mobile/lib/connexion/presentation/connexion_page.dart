@@ -6,6 +6,7 @@ import '../domain/compte.dart';
 import '../domain/session.dart';
 import 'activation_page.dart';
 import 'inscription_page.dart';
+import 'mot_de_passe_page.dart';
 
 class ConnexionPage extends StatefulWidget {
   const ConnexionPage({
@@ -119,6 +120,15 @@ class _ConnexionPageState extends State<ConnexionPage> {
               texte: 'Se connecter',
               enCours: _enCours,
               onPressed: _connecter,
+            ),
+            TextButton(
+              onPressed: () => _ouvrir(
+                MotDePassePage(
+                  depot: widget.compte,
+                  contact: _contact.text.trim(),
+                ),
+              ),
+              child: const Text('Mot de passe oublié ?'),
             ),
             const SizedBox(height: 16),
             OutlinedButton(

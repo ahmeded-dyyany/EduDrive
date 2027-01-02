@@ -40,4 +40,33 @@ class CompteFaux implements DepotCompte {
 
   @override
   Future<void> renvoyerCode(String contact) => serveur.attendre();
+
+  @override
+  Future<void> demanderReinitialisation(String contact) async {
+    await serveur.attendre();
+    if (!contact.contains('@')) {
+      throw const EchecApi(
+        statut: 422,
+        code: 'EMAIL_REQUIS',
+        message: 'Indiquez votre adresse e-mail.',
+        champ: 'contact',
+      );
+    }
+  }
+
+  @override
+  Future<void> reinitialiser(
+    String contact,
+    String code,
+    String motDePasse,
+  ) async {
+    await serveur.attendre();
+    final cle = FauxServeur.cleContact(contact);
+    if (code != FauxServeur.codeContact ||
+        !serveur.comptes.containsKey(cle) ||
+        serveur.inactifs.contains(cle)) {
+      throw FauxServeur.nonAuthentifie;
+    }
+    serveur.motsDePasse[cle] = motDePasse;
+  }
 }

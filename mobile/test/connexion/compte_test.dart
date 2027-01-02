@@ -109,6 +109,69 @@ void main() {
     expect(find.textContaining('Compte créé'), findsNothing);
   });
 
+  testWidgets('Mot de passe oublié : code, puis nouveau mot de passe', (
+    tester,
+  ) async {
+    await lancer(tester);
+    await tester.enterText(find.byType(TextFormField).first, '0600000001');
+    await appuyer(tester, 'Mot de passe oublié ?');
+    await appuyer(tester, 'Recevoir un code');
+    expect(find.text('Indiquez votre adresse e-mail.'), findsOneWidget);
+    await saisir(tester, 'Votre e-mail', 'eleve1@demo.test');
+    await appuyer(tester, 'Recevoir un code');
+    expect(find.textContaining('un code est envoyé'), findsOneWidget);
+
+    await saisir(tester, 'Code à six chiffres', '000000');
+    await saisir(tester, 'Nouveau mot de passe', 'faible');
+    await appuyer(tester, 'Changer le mot de passe');
+    expect(find.textContaining('8 caractères minimum'), findsOneWidget);
+    await saisir(tester, 'Nouveau mot de passe', 'Nouveau!2027');
+    await saisir(tester, 'Confirmer le mot de passe', 'Nouveau!2027');
+    await appuyer(tester, 'Changer le mot de passe');
+    expect(find.text('Code incorrect ou expiré.'), findsOneWidget);
+    await saisir(tester, 'Code à six chiffres', '123456');
+    await appuyer(tester, 'Changer le mot de passe');
+    expect(find.textContaining('mot de passe est changé'), findsOneWidget);
+
+    await appuyer(tester, 'Aller à la connexion');
+    await connecter(tester, 'eleve1@demo.test');
+    expect(find.text('Identifiants incorrects.'), findsOneWidget);
+    await connecter(tester, 'eleve1@demo.test', motDePasse: 'Nouveau!2027');
+    expect(find.text('Espace élève'), findsOneWidget);
+  });
+
+  testWidgets('Adresse inconnue : l’écran ne dit pas si le compte existe', (
+    tester,
+  ) async {
+    await lancer(tester);
+    await appuyer(tester, 'Mot de passe oublié ?');
+    await saisir(tester, 'Votre e-mail', 'inconnu@demo.test');
+    await appuyer(tester, 'Recevoir un code');
+    expect(find.textContaining('Si un compte existe'), findsOneWidget);
+  });
+
+  test('Mot de passe oublié : routes et champs du contrat', () async {
+    final envois = <String, Object?>{};
+    final depot = CompteApi(
+      clientDe((requete) async {
+        envois[requete.url.path] = jsonDecode(requete.body);
+        return requete.url.path == '/auth/mot-de-passe/oublie'
+            ? http.Response('{"expiresIn":600}', 202)
+            : http.Response('', 204);
+      }),
+    );
+    await depot.demanderReinitialisation('n@demo.test');
+    await depot.reinitialiser('n@demo.test', '012345', 'Autre!2026');
+    expect(envois, {
+      '/auth/mot-de-passe/oublie': {'contact': 'n@demo.test'},
+      '/auth/mot-de-passe/reinitialisation': {
+        'contact': 'n@demo.test',
+        'code': '012345',
+        'motDePasse': 'Autre!2026',
+      },
+    });
+  });
+
   test('Mot de passe : règle du contrat', () {
     for (final bon in ['DemoEdu!26', 'Été 2027!x']) {
       expect(erreurMotDePasse(bon), isNull, reason: bon);
