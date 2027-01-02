@@ -54,4 +54,20 @@ class EleveApi implements DepotEleve {
       soldeMinutes: json['soldeMinutes'] as int,
     );
   }
+
+  @override
+  Future<Annulation> apercuAnnulation(int leconId) async =>
+      _annulation(await client.lire('/lecons/$leconId/annulation'));
+
+  @override
+  Future<Annulation> annuler(int leconId) async =>
+      _annulation(await client.envoyer('/lecons/$leconId/annulation'));
+
+  static Annulation _annulation(Object? json) {
+    final map = json as Map<String, dynamic>;
+    return Annulation(
+      remboursementMinutes: map['remboursementMinutes'] as int,
+      soldeMinutes: map['soldeMinutes'] as int,
+    );
+  }
 }

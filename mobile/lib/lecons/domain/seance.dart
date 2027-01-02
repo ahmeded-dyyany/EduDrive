@@ -32,6 +32,28 @@ class Seance {
   final DateTime? finReelle;
   final int? dureeReelleMinutes;
 
+  Seance copie({
+    String? statut,
+    DateTime? debutReel,
+    DateTime? finReelle,
+    int? dureeReelleMinutes,
+  }) => Seance(
+    id: id,
+    type: type,
+    debut: debut,
+    dureeMinutes: dureeMinutes,
+    statut: statut ?? this.statut,
+    eleveId: eleveId,
+    eleve: eleve,
+    moniteurId: moniteurId,
+    moniteur: moniteur,
+    vehiculeId: vehiculeId,
+    lieu: lieu,
+    debutReel: debutReel ?? this.debutReel,
+    finReelle: finReelle ?? this.finReelle,
+    dureeReelleMinutes: dureeReelleMinutes ?? this.dureeReelleMinutes,
+  );
+
   String get libelleStatut => switch (statut) {
     'CONFIRMEE' => 'Confirmée',
     'EN_COURS' => 'En cours',

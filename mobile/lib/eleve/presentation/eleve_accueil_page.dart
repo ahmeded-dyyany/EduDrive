@@ -7,6 +7,7 @@ import '../../livret/domain/depot_livret.dart';
 import '../../livret/presentation/livret_page.dart';
 import '../domain/eleve.dart';
 import 'creneaux_page.dart';
+import 'lecon_page.dart';
 
 /// Écran 1 : solde et leçons.
 class EleveAccueilPage extends StatefulWidget {
@@ -58,6 +59,16 @@ class _EleveAccueilPageState extends State<EleveAccueilPage> {
       ),
     );
   }
+
+  void _ouvrirLecon(Seance seance) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => LeconPage(
+        seance: seance,
+        depot: widget.depot,
+        onChangement: _recharger,
+      ),
+    ),
+  );
 
   void _ouvrirLivret() => Navigator.of(context).push(
     MaterialPageRoute<void>(
@@ -142,6 +153,7 @@ class _EleveAccueilPageState extends State<EleveAccueilPage> {
                     ),
                     isThreeLine: true,
                     trailing: Text('${lecon.dureeMinutes} min'),
+                    onTap: () => _ouvrirLecon(lecon),
                   ),
               ],
             ),

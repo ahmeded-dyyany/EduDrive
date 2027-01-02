@@ -108,7 +108,29 @@ class FauxServeur {
       vehiculeId: 302,
       lieu: 'Agence',
     ),
+    // Demain à minuit, donc à moins de 24 h : annulation sans remboursement.
+    Seance(
+      id: 701,
+      type: 'Circuit',
+      debut: _jour(1, 0),
+      dureeMinutes: 60,
+      statut: 'CONFIRMEE',
+      eleveId: 104,
+      eleve: 'Lina',
+      moniteurId: 201,
+      moniteur: 'Amine',
+      vehiculeId: 301,
+      lieu: 'Circuit A',
+    ),
   ];
+
+  static bool moinsDe24h(Seance lecon) =>
+      lecon.debut.isBefore(DateTime.now().add(const Duration(hours: 24)));
+
+  Seance remplacer(int leconId, Seance Function(Seance ancienne) changer) {
+    final index = lecons.indexWhere((l) => l.id == leconId);
+    return lecons[index] = changer(lecons[index]);
+  }
 
   String _nom(int id) => comptes.values.firstWhere((c) => c.id == id).nom;
 
@@ -136,6 +158,7 @@ class FauxServeur {
     final fin = creneau.debut.add(Duration(minutes: creneau.dureeMinutes));
     return lecons.any(
       (l) =>
+          l.statut != 'ANNULEE' &&
           l.debut.isBefore(fin) &&
           creneau.debut.isBefore(
             l.debut.add(Duration(minutes: l.dureeMinutes)),

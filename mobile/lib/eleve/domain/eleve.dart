@@ -53,11 +53,29 @@ class Confirmation {
   final int soldeMinutes;
 }
 
+/// Aperçu ou résultat d'une annulation. Le serveur calcule les minutes.
+class Annulation {
+  const Annulation({
+    required this.remboursementMinutes,
+    required this.soldeMinutes,
+  });
+
+  final int remboursementMinutes;
+  final int soldeMinutes;
+
+  /// Le serveur ne rend rien à moins de 24 h de la leçon.
+  bool get sansRemboursement => remboursementMinutes == 0;
+}
+
 abstract interface class DepotEleve {
   Future<Forfait> forfait();
   Future<List<Seance>> lecons();
   Future<List<Creneau>> creneaux();
   Future<Confirmation> reserver(Creneau creneau, String operationId);
+
+  /// Ce que l'annulation rendrait, sans rien modifier.
+  Future<Annulation> apercuAnnulation(int leconId);
+  Future<Annulation> annuler(int leconId);
 }
 
 /// Garde un `operationId` par créneau tant que la demande n'est pas réglée.
