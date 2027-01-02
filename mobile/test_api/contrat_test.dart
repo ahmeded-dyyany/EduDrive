@@ -64,6 +64,14 @@ void main() {
       ),
     );
     expect(note.leconId, 700);
+    // Le serveur doit accepter toutes les compétences proposées à l'écran.
+    final competences = await moniteur.competences();
+    expect(competences, contains('Freinage'));
+    for (final nom in competences.where((c) => c != 'Freinage')) {
+      await moniteur.evaluer(
+        Evaluation(leconId: 700, competence: nom, niveau: 0),
+      );
+    }
     await expectLater(
       client.envoyer('/lecons/700/evaluations', {
         'competence': 'Virages',
@@ -75,7 +83,12 @@ void main() {
     await expectLater(moniteur.demarrer(99999), echec(404));
 
     final eleve3 = LivretApi(await ouvrir('eleve3@demo.test'));
-    expect((await eleve3.livret(104)).single.commentaire, 'Freinage maîtrisé');
+    final livret = await eleve3.livret(104);
+    expect(livret, hasLength(competences.length));
+    expect(
+      livret.singleWhere((e) => e.competence == 'Freinage').commentaire,
+      'Freinage maîtrisé',
+    );
     final eleve1 = LivretApi(await ouvrir('eleve1@demo.test'));
     await expectLater(eleve1.livret(104), echec(403));
   });

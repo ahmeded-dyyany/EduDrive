@@ -76,6 +76,12 @@ class MoniteurFaux implements DepotMoniteur {
   }
 
   @override
+  Future<List<String>> competences() async {
+    await serveur.attendre();
+    return FauxServeur.competences;
+  }
+
+  @override
   Future<Evaluation> evaluer(Evaluation evaluation) async {
     await serveur.attendre();
     final lecon = serveur.lecons.firstWhere((l) => l.id == evaluation.leconId);

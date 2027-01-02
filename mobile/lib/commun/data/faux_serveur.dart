@@ -9,6 +9,20 @@ class FauxServeur {
   static const motDePasse = 'DemoEdu!26';
   static const codeTotp = '123456';
 
+  /// Mêmes noms que le référentiel du backend.
+  static const competences = [
+    'Démarrage',
+    'Freinage',
+    'Installation',
+    'Distances',
+    'Intersections',
+    'Signalisation',
+    'Conduite de nuit',
+    'Dépassements',
+    'Anticipation',
+    'Manoeuvres',
+  ];
+
   static const _comptes = {
     'eleve1@demo.test': (id: 101, role: 'ELEVE', nom: 'Sara'),
     'eleve2@demo.test': (id: 102, role: 'ELEVE', nom: 'Yassine'),

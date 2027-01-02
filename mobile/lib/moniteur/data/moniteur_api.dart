@@ -39,4 +39,10 @@ class MoniteurApi implements DepotMoniteur {
       'commentaire': e.commentaire,
     }) as Map<String, dynamic>,
   );
+
+  @override
+  Future<List<String>> competences() async => listeDepuisJson(
+    await client.lire('/competences'),
+    (json) => json['nom'] as String,
+  );
 }
