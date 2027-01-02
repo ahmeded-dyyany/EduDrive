@@ -9,12 +9,6 @@ void main() {
   late FauxServeur serveur;
   setUp(() => serveur = FauxServeur());
 
-  Future<void> appuyer(WidgetTester tester, String texte) async {
-    await tester.ensureVisible(find.text(texte));
-    await tester.tap(find.text(texte));
-    await tester.pumpAndSettle();
-  }
-
   Future<void> ouvrirCreneau(
     WidgetTester tester,
     String contact,
@@ -31,6 +25,7 @@ void main() {
   testWidgets('120 min, leçon de 60, il reste 60', (tester) async {
     await ouvrirCreneau(tester, 'eleve1@demo.test', 'Circuit A');
     expect(find.textContaining('Solde actuel : 120 min'), findsOneWidget);
+    expect(find.textContaining('Moniteur Amine'), findsOneWidget);
     await tester.tap(find.text('Confirmer'));
     await tester.pump();
     // Tant que le serveur n'a pas répondu, aucun succès n'est affiché.

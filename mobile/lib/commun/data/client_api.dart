@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 
 import '../../connexion/domain/session.dart';
 import '../domain/echec_api.dart';
@@ -21,6 +23,9 @@ class ClientApi {
   static const _cleSession = 'session';
   static const _delai = Duration(seconds: 8);
 
+  /// Un fichier de 5 Mo ou un rapport prend plus de temps.
+  static const _delaiFichier = Duration(seconds: 30);
+
   final String adresse;
   final Stockage stockage;
   final void Function()? onSessionExpiree;
@@ -32,30 +37,68 @@ class ClientApi {
   Session? get session => _session;
 
   Future<Object?> lire(String chemin, [Map<String, String>? filtres]) async =>
-      (await _proteger('GET', chemin, filtres: filtres)).json;
+      _json(await _proteger(() => _requete('GET', chemin, filtres: filtres)));
 
   Future<Object?> envoyer(String chemin, [Object? corps]) async =>
-      (await _proteger('POST', chemin, corps: corps)).json;
+      _json(await _proteger(() => _requete('POST', chemin, corps: corps)));
+
+  Future<Object?> modifier(String chemin, Object corps) async =>
+      _json(await _proteger(() => _requete('PUT', chemin, corps: corps)));
+
+  Future<Object?> supprimer(String chemin) async =>
+      _json(await _proteger(() => _requete('DELETE', chemin)));
+
+  /// Lit un PDF, un CSV ou une image, sans le transformer en texte.
+  Future<Uint8List> lireOctets(
+    String chemin, [
+    Map<String, String>? filtres,
+  ]) async => (await _proteger(
+    () => _requete('GET', chemin, filtres: filtres),
+    delai: _delaiFichier,
+  )).bodyBytes;
+
+  /// Envoie un fichier par PUT, dans le champ `fichier` attendu par P1.
+  /// [typeMime] : `application/pdf`, `image/png` ou `image/jpeg`. 5 Mo maximum.
+  Future<Object?> envoyerFichier(
+    String chemin, {
+    required List<int> octets,
+    required String nomFichier,
+    required String typeMime,
+    Map<String, String> champs = const {},
+  }) async => _json(
+    await _proteger(
+      () => http.MultipartRequest('PUT', _uri(chemin))
+        ..fields.addAll(champs)
+        ..files.add(
+          http.MultipartFile.fromBytes(
+            'fichier',
+            octets,
+            filename: nomFichier,
+            contentType: MediaType.parse(typeMime),
+          ),
+        ),
+      delai: _delaiFichier,
+    ),
+  );
 
   /// Pour les routes `/auth/...` qui n'utilisent pas de jeton.
-  Future<ReponseApi> envoyerSansJeton(String chemin, Object corps) async =>
-      _verifier(await _appeler('POST', chemin, corps: corps));
+  Future<ReponseApi> envoyerSansJeton(String chemin, Object corps) async {
+    final reponse = _verifier(
+      await _appeler(_requete('POST', chemin, corps: corps)),
+    );
+    return (statut: reponse.statusCode, json: _json(reponse));
+  }
 
-  Future<ReponseApi> _proteger(
-    String methode,
-    String chemin, {
-    Map<String, String>? filtres,
-    Object? corps,
+  /// Règles communes à tous les appels avec jeton. [creer] est rappelé pour le
+  /// second essai, car une requête HTTP ne peut être envoyée qu'une fois.
+  Future<http.Response> _proteger(
+    http.BaseRequest Function() creer, {
+    Duration delai = _delai,
   }) async {
     final utilisee = _session;
     if (utilisee == null) throw _expiree;
-    Future<http.Response> appeler(Session s) => _appeler(
-      methode,
-      chemin,
-      filtres: filtres,
-      corps: corps,
-      jeton: s.accessToken,
-    );
+    Future<http.Response> appeler(Session s) =>
+        _appeler(creer(), jeton: s.accessToken, delai: delai);
 
     var reponse = await appeler(utilisee);
     if (reponse.statusCode == 401) {
@@ -107,8 +150,7 @@ class ClientApi {
     if (ancienne == null) return;
     try {
       final reponse = await _appeler(
-        'POST',
-        '/auth/deconnexion',
+        _requete('POST', '/auth/deconnexion'),
         jeton: ancienne.accessToken,
       );
       if (reponse.statusCode != 401) return;
@@ -117,7 +159,10 @@ class ClientApi {
           'refreshToken': ancienne.refreshToken,
         })).json,
       );
-      await _appeler('POST', '/auth/deconnexion', jeton: nouvelle.accessToken);
+      await _appeler(
+        _requete('POST', '/auth/deconnexion'),
+        jeton: nouvelle.accessToken,
+      );
     } on EchecApi {
       return; // Sans réseau, la session expirera seule sur le serveur.
     }
@@ -144,42 +189,56 @@ class ClientApi {
     return _session = sessionDepuisJson(jsonDecode(texte));
   }
 
-  Future<http.Response> _appeler(
+  Uri _uri(String chemin, [Map<String, String>? filtres]) {
+    final base = adresse.replaceFirst(RegExp(r'/+$'), '');
+    return Uri.parse('$base$chemin').replace(queryParameters: filtres);
+  }
+
+  http.Request _requete(
     String methode,
     String chemin, {
     Map<String, String>? filtres,
     Object? corps,
-    String? jeton,
-  }) async {
-    final base = adresse.replaceFirst(RegExp(r'/+$'), '');
-    final uri = Uri.parse('$base$chemin').replace(queryParameters: filtres);
-    final requete = http.Request(methode, uri);
-    if (jeton != null) requete.headers['Authorization'] = 'Bearer $jeton';
+  }) {
+    final requete = http.Request(methode, _uri(chemin, filtres));
     if (corps != null) {
       requete.headers['Content-Type'] = 'application/json; charset=utf-8';
       requete.bodyBytes = utf8.encode(jsonEncode(corps));
     }
+    return requete;
+  }
+
+  Future<http.Response> _appeler(
+    http.BaseRequest requete, {
+    String? jeton,
+    Duration delai = _delai,
+  }) async {
+    if (jeton != null) requete.headers['Authorization'] = 'Bearer $jeton';
     try {
       return await _http
           .send(requete)
           .then(http.Response.fromStream)
-          .timeout(_delai);
+          .timeout(delai);
     } on Exception {
       throw const EchecApi.reseau();
     }
   }
 
-  ReponseApi _verifier(http.Response reponse) {
-    final statut = reponse.statusCode;
-    Object? json;
+  static Object? _json(http.Response reponse) {
     try {
       final texte = utf8.decode(reponse.bodyBytes);
-      json = texte.isEmpty ? null : jsonDecode(texte);
+      return texte.isEmpty ? null : jsonDecode(texte);
     } on FormatException {
-      json = null;
+      return null;
     }
-    if (statut >= 200 && statut < 300) return (statut: statut, json: json);
+  }
 
+  /// Rend la réponse si elle est bonne, sinon lève l'erreur du contrat.
+  http.Response _verifier(http.Response reponse) {
+    final statut = reponse.statusCode;
+    if (statut >= 200 && statut < 300) return reponse;
+
+    final json = _json(reponse);
     final erreur = json is Map ? json : const {};
     final champ = erreur['champ'] as String?;
     var message = erreur['message'] as String? ?? _messageParDefaut(statut);

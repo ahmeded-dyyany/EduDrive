@@ -1,3 +1,4 @@
+import '../../eleve/domain/demande.dart';
 import '../../eleve/domain/eleve.dart';
 import '../../lecons/domain/seance.dart';
 import '../../livret/domain/evaluation.dart';
@@ -9,7 +10,30 @@ class FauxServeur {
   static const motDePasse = 'DemoEdu!26';
   static const codeTotp = '123456';
 
-  static const _comptes = {
+  /// Code envoyé pour activer un compte ou changer le mot de passe.
+  static const codeContact = '123456';
+
+  static const nonAuthentifie = EchecApi(
+    statut: 401,
+    code: 'AUTH_INVALIDE',
+    message: 'Authentification invalide ou expirée.',
+  );
+
+  /// Mêmes noms que le référentiel du backend.
+  static const competences = [
+    'Démarrage',
+    'Freinage',
+    'Installation',
+    'Distances',
+    'Intersections',
+    'Signalisation',
+    'Conduite de nuit',
+    'Dépassements',
+    'Anticipation',
+    'Manoeuvres',
+  ];
+
+  final comptes = {
     'eleve1@demo.test': (id: 101, role: 'ELEVE', nom: 'Sara'),
     'eleve2@demo.test': (id: 102, role: 'ELEVE', nom: 'Yassine'),
     'eleve3@demo.test': (id: 104, role: 'ELEVE', nom: 'Lina'),
@@ -18,6 +42,14 @@ class FauxServeur {
     'secretaire@demo.test': (id: 401, role: 'SECRETAIRE', nom: 'Nora'),
     'admin@demo.test': (id: 402, role: 'ADMINISTRATEUR', nom: 'Rania'),
   };
+
+  /// Mots de passe différents de [motDePasse].
+  final motsDePasse = <String, String>{};
+
+  /// Comptes créés mais pas encore activés.
+  final inactifs = <String>{};
+
+  static String cleContact(String contact) => contact.trim().toLowerCase();
 
   int? idConnecte;
 
@@ -28,6 +60,18 @@ class FauxServeur {
   final operations = <String, int>{};
 
   final evaluations = <Evaluation>[];
+
+  /// Demandes de report par numéro. La première montre un refus.
+  final demandes = {
+    1: const Demande(
+      id: 1,
+      leconId: 701,
+      cibleId: 505,
+      motif: 'Cours à l’université',
+      statut: 'REFUSEE',
+      reponse: 'Moniteur absent ce jour-là',
+    ),
+  };
 
   /// Pour les tests : réserve vraiment, puis simule une réponse perdue.
   bool perdreProchaineReponse = false;
@@ -42,7 +86,7 @@ class FauxServeur {
     );
   }
 
-  final creneaux = [
+  late final creneaux = [
     for (final (id, heure, duree, type, moniteur, vehicule, lieu) in const [
       (501, 10, 60, 'Circuit', 201, 301, 'Circuit A'),
       (502, 10, 60, 'Circuit', 202, 301, 'Circuit B'),
@@ -57,6 +101,7 @@ class FauxServeur {
         dureeMinutes: duree,
         type: type,
         moniteurId: moniteur,
+        moniteur: _nom(moniteur),
         vehiculeId: vehicule,
         lieu: lieu,
       ),
@@ -65,6 +110,7 @@ class FauxServeur {
   late final lecons = <Seance>[
     Seance(
       id: 700,
+      creneauId: 510,
       type: 'Conduite en ville',
       debut: _jour(0, 0),
       dureeMinutes: 60,
@@ -76,34 +122,63 @@ class FauxServeur {
       vehiculeId: 302,
       lieu: 'Agence',
     ),
+    // Demain à minuit, donc à moins de 24 h : annulation sans remboursement.
+    Seance(
+      id: 701,
+      creneauId: 507,
+      type: 'Circuit',
+      debut: _jour(1, 0),
+      dureeMinutes: 60,
+      statut: 'CONFIRMEE',
+      eleveId: 104,
+      eleve: 'Lina',
+      moniteurId: 201,
+      moniteur: 'Amine',
+      vehiculeId: 301,
+      lieu: 'Circuit A',
+    ),
   ];
 
-  String nom(int id) => _comptes.values.firstWhere((c) => c.id == id).nom;
+  static bool moinsDe24h(Seance lecon) =>
+      lecon.debut.isBefore(DateTime.now().add(const Duration(hours: 24)));
+
+  Seance remplacer(int leconId, Seance Function(Seance ancienne) changer) {
+    final index = lecons.indexWhere((l) => l.id == leconId);
+    return lecons[index] = changer(lecons[index]);
+  }
+
+  String _nom(int id) => comptes.values.firstWhere((c) => c.id == id).nom;
 
   /// Ajoute une leçon confirmée. Ne change pas le solde.
   Seance ajouterLecon(Creneau creneau, int eleveId) {
-    final seance = Seance(
-      id: 700 + lecons.length,
-      type: creneau.type,
-      debut: creneau.debut,
-      dureeMinutes: creneau.dureeMinutes,
-      statut: 'CONFIRMEE',
-      eleveId: eleveId,
-      eleve: nom(eleveId),
-      moniteurId: creneau.moniteurId,
-      moniteur: nom(creneau.moniteurId),
-      vehiculeId: creneau.vehiculeId,
-      lieu: creneau.lieu,
-    );
-    lecons.add(seance);
-    return seance;
+    final ajoutee = seance(700 + lecons.length, creneau, eleveId);
+    lecons.add(ajoutee);
+    return ajoutee;
   }
 
-  /// Vrai si l'élève, le moniteur ou le véhicule est déjà pris.
-  bool estPris(Creneau creneau, int eleveId) {
+  Seance seance(int id, Creneau creneau, int eleveId) => Seance(
+    id: id,
+    creneauId: creneau.id,
+    type: creneau.type,
+    debut: creneau.debut,
+    dureeMinutes: creneau.dureeMinutes,
+    statut: 'CONFIRMEE',
+    eleveId: eleveId,
+    eleve: _nom(eleveId),
+    moniteurId: creneau.moniteurId,
+    moniteur: creneau.moniteur,
+    vehiculeId: creneau.vehiculeId,
+    lieu: creneau.lieu,
+  );
+
+  /// Vrai si l'élève, le moniteur ou le véhicule est déjà pris, [sauf] par la
+  /// leçon à déplacer.
+  bool estPris(Creneau creneau, int eleveId, {int? sauf}) {
     final fin = creneau.debut.add(Duration(minutes: creneau.dureeMinutes));
     return lecons.any(
       (l) =>
+          l.id != sauf &&
+          l.statut != 'ANNULEE' &&
           l.debut.isBefore(fin) &&
           creneau.debut.isBefore(
             l.debut.add(Duration(minutes: l.dureeMinutes)),
@@ -121,13 +196,12 @@ class FauxServeur {
     String contact,
     String motDePasseSaisi,
   ) {
-    final compte = _comptes[contact.trim().toLowerCase()];
-    if (compte == null || motDePasseSaisi != motDePasse) {
-      throw const EchecApi(
-        statut: 401,
-        code: 'AUTH_INVALIDE',
-        message: 'Authentification invalide ou expirée.',
-      );
+    final cle = cleContact(contact);
+    final compte = comptes[cle];
+    if (compte == null ||
+        inactifs.contains(cle) ||
+        motDePasseSaisi != (motsDePasse[cle] ?? motDePasse)) {
+      throw nonAuthentifie;
     }
     return compte;
   }

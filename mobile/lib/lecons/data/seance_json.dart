@@ -2,6 +2,7 @@ import '../domain/seance.dart';
 
 Seance seanceDepuisJson(Map<String, dynamic> json) => Seance(
   id: json['id'] as int,
+  creneauId: json['creneauId'] as int,
   type: json['type'] as String,
   debut: DateTime.parse(json['debut'] as String),
   dureeMinutes: json['dureeMinutes'] as int,

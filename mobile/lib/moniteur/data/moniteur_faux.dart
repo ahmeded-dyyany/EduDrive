@@ -38,8 +38,7 @@ class MoniteurFaux implements DepotMoniteur {
     required String vers,
   }) async {
     await serveur.attendre();
-    final index = serveur.lecons.indexWhere((l) => l.id == id);
-    final l = serveur.lecons[index];
+    final l = serveur.lecons.firstWhere((l) => l.id == id);
     if (l.statut != de) {
       throw const EchecApi(
         statut: 409,
@@ -57,22 +56,21 @@ class MoniteurFaux implements DepotMoniteur {
     }
     final fin = vers == 'TERMINEE' ? maintenant : null;
     final debut = l.debutReel ?? maintenant;
-    return serveur.lecons[index] = Seance(
-      id: l.id,
-      type: l.type,
-      debut: l.debut,
-      dureeMinutes: l.dureeMinutes,
-      statut: vers,
-      eleveId: l.eleveId,
-      eleve: l.eleve,
-      moniteurId: l.moniteurId,
-      moniteur: l.moniteur,
-      vehiculeId: l.vehiculeId,
-      lieu: l.lieu,
-      debutReel: debut,
-      finReelle: fin,
-      dureeReelleMinutes: fin?.difference(debut).inMinutes,
+    return serveur.remplacer(
+      id,
+      (l) => l.copie(
+        statut: vers,
+        debutReel: debut,
+        finReelle: fin,
+        dureeReelleMinutes: fin?.difference(debut).inMinutes,
+      ),
     );
+  }
+
+  @override
+  Future<List<String>> competences() async {
+    await serveur.attendre();
+    return FauxServeur.competences;
   }
 
   @override

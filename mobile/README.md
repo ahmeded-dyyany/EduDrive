@@ -22,6 +22,8 @@ Le script lance le backend P1, l'émulateur et l'application. Il prend le port 8
 
 Un choix fait dans les Réglages est gardé et passe avant la ligne de commande.
 
+En fausses données, le code d'activation et de mot de passe oublié est `123456`. Avec le vrai backend de démo, il s'affiche dans la console du serveur.
+
 ## Vrai téléphone
 
 **Par câble USB (conseillé).** Le backend reste privé sur le PC. Avec le backend sur le port 8081 :
@@ -39,5 +41,11 @@ Dans l'application, Réglages puis `http://127.0.0.1:8081`.
 ```powershell
 flutter analyze
 flutter test
-flutter test test_api --dart-define=API_URL=http://127.0.0.1:8080   # backend p1 fraîchement démarré
+flutter test test_api/contrat_test.dart --dart-define=API_URL=http://127.0.0.1:8080   # backend p1 ou postgres, base neuve
 ```
+
+`test_api/gestion_test.dart` demande le profil `postgres`, le mot de passe de démo `DemoEdu!26` et `--dart-define=TOTP_SECRET=` avec la valeur de `EDUDRIVE_TOTP_SECRET`.
+
+## Raccorder les écrans de P4
+
+Remplir `entreesP4` dans `lib/main.dart`. Les écrans reçoivent le client déjà connecté : `lire`, `envoyer` (POST), `modifier` (PUT), `supprimer` (DELETE), `envoyerFichier`, `lireOctets`. Les erreurs sont des `EchecApi`, à afficher avec `messageErreur(e)`.

@@ -52,6 +52,7 @@ class ChampTexte extends StatelessWidget {
     this.lignes = 1,
     this.longueurMax,
     this.erreurSiVide,
+    this.valider,
   });
 
   final String libelle;
@@ -61,6 +62,9 @@ class ChampTexte extends StatelessWidget {
   final int lignes;
   final int? longueurMax;
   final String? erreurSiVide;
+
+  /// Rend le message d'erreur, ou `null` si la saisie est bonne.
+  final String? Function(String valeur)? valider;
 
   @override
   Widget build(BuildContext context) {
@@ -76,7 +80,7 @@ class ChampTexte extends StatelessWidget {
       validator: (valeur) =>
           erreurSiVide != null && (valeur ?? '').trim().isEmpty
           ? erreurSiVide
-          : null,
+          : valider?.call(valeur ?? ''),
     );
   }
 }

@@ -143,27 +143,27 @@ class _EduDriveAppState extends State<EduDriveApp> {
           onDeconnexion: _deconnecter,
         );
       case Routes.totp when arguments is DefiTotp:
-        return p4.totp?.call(arguments, (code) async {
-              _ouvrirSession(
-                await _services.connexion.verifierTotp(arguments.defiId, code),
-              );
-            }) ??
+        Future<void> valider(String code) async => _ouvrirSession(
+          await _services.connexion.verifierTotp(arguments.defiId, code),
+        );
+        void annuler() => _remplacerTout(Routes.connexion);
+        return p4.totp?.call(arguments, valider, annuler) ??
             PageAttenteP4(
               titre: 'Second facteur',
               message:
                   'Mot de passe accepté. Un code à six chiffres est demandé.\n'
                   'L’écran de saisie du code est préparé par P4.',
-              onRetour: () => _remplacerTout(Routes.connexion),
+              onRetour: annuler,
             );
       case Routes.secretaire:
-        return p4.secretaire?.call(_deconnecter) ??
+        return p4.secretaire?.call(_services.client, _deconnecter) ??
             PageAttenteP4(
               titre: 'Secrétariat',
               message: 'Connexion réussie. L’espace secrétaire vient de P4.',
               onRetour: _deconnecter,
             );
       case Routes.administrateur:
-        return p4.administrateur?.call(_deconnecter) ??
+        return p4.administrateur?.call(_services.client, _deconnecter) ??
             PageAttenteP4(
               titre: 'Administration',
               message:
@@ -173,6 +173,7 @@ class _EduDriveAppState extends State<EduDriveApp> {
       default:
         return ConnexionPage(
           service: _services.connexion,
+          compte: _services.compte,
           actions: [
             IconButton(
               tooltip: 'Réglages',

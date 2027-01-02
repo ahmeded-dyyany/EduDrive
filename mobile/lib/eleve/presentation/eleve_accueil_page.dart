@@ -1,11 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../commun/domain/echec_api.dart';
 import '../../commun/presentation/composants.dart';
 import '../../lecons/domain/seance.dart';
 import '../../livret/domain/depot_livret.dart';
 import '../../livret/presentation/livret_page.dart';
 import '../domain/eleve.dart';
 import 'creneaux_page.dart';
+import 'demandes_page.dart';
+import 'lecon_page.dart';
 
 /// Écran 1 : solde et leçons.
 class EleveAccueilPage extends StatefulWidget {
@@ -27,13 +30,23 @@ class EleveAccueilPage extends StatefulWidget {
 }
 
 class _EleveAccueilPageState extends State<EleveAccueilPage> {
-  final _forfait = GlobalKey<ChargeurState<Forfait>>();
+  final _forfait = GlobalKey<ChargeurState<Forfait?>>();
   final _lecons = GlobalKey<ChargeurState<List<Seance>>>();
   final _operations = OperationsReservation();
 
   void _recharger() {
     _forfait.currentState?.recharger();
     _lecons.currentState?.recharger();
+  }
+
+  /// Un nouveau compte n'a pas encore de forfait : ce n'est pas une panne.
+  Future<Forfait?> _chargerForfait() async {
+    try {
+      return await widget.depot.forfait();
+    } on EchecApi catch (e) {
+      if (e.code == 'FORFAIT_ABSENT') return null;
+      rethrow;
+    }
   }
 
   Future<void> _ouvrirCreneaux() async {
@@ -47,6 +60,23 @@ class _EleveAccueilPageState extends State<EleveAccueilPage> {
       ),
     );
   }
+
+  void _ouvrirLecon(Seance seance) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => LeconPage(
+        seance: seance,
+        depot: widget.depot,
+        onChangement: _recharger,
+      ),
+    ),
+  );
+
+  void _ouvrirDemandes() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) =>
+          DemandesPage(depot: widget.depot, onChangement: _recharger),
+    ),
+  );
 
   void _ouvrirLivret() => Navigator.of(context).push(
     MaterialPageRoute<void>(
@@ -79,15 +109,18 @@ class _EleveAccueilPageState extends State<EleveAccueilPage> {
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
-              child: Chargeur<Forfait>(
+              child: Chargeur<Forfait?>(
                 key: _forfait,
-                charger: widget.depot.forfait,
+                charger: _chargerForfait,
+                estVide: (forfait) => forfait == null,
+                messageVide:
+                    'Aucun forfait. Le secrétariat doit vous en attribuer un.',
                 construire: (_, forfait) => Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text('Solde du forfait'),
                     Text(
-                      '${forfait.soldeMinutes} min',
+                      '${forfait!.soldeMinutes} min',
                       style: titres.displaySmall,
                     ),
                     Text(
@@ -107,6 +140,11 @@ class _EleveAccueilPageState extends State<EleveAccueilPage> {
           OutlinedButton(
             onPressed: _ouvrirLivret,
             child: const Text('Mon livret'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: _ouvrirDemandes,
+            child: const Text('Mes demandes de report'),
           ),
           const SizedBox(height: 24),
           Text('Mes leçons', style: titres.titleLarge),
@@ -128,6 +166,7 @@ class _EleveAccueilPageState extends State<EleveAccueilPage> {
                     ),
                     isThreeLine: true,
                     trailing: Text('${lecon.dureeMinutes} min'),
+                    onTap: () => _ouvrirLecon(lecon),
                   ),
               ],
             ),

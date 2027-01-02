@@ -154,6 +154,7 @@ void main() {
         dureeMinutes: 60,
         type: 'Circuit',
         moniteurId: 201,
+        moniteur: 'Amine',
         vehiculeId: 301,
         lieu: 'Circuit A',
       ),
@@ -161,6 +162,137 @@ void main() {
     );
     expect(reponse.soldeMinutes, 60);
   });
+
+  test('PUT : corps JSON, jeton et un seul renouvellement', () async {
+    final essais = <String?>[];
+    final api = await client((requete) async {
+      if (requete.url.path == '/auth/renouvellement') {
+        return json(200, jetons(2));
+      }
+      expect(requete.method, 'PUT');
+      expect(requete.url.path, '/admin/delai-reservation');
+      expect(jsonDecode(requete.body), {'jours': 3});
+      essais.add(requete.headers['Authorization']);
+      return essais.length == 1 ? json(401, {}) : json(200, {'jours': 3});
+    });
+    expect(await api.modifier('/admin/delai-reservation', {'jours': 3}), {
+      'jours': 3,
+    });
+    expect(essais, ['Bearer acces1', 'Bearer acces2']);
+  });
+
+  test('DELETE : sans corps, jeton et un seul renouvellement', () async {
+    final essais = <String?>[];
+    final api = await client((requete) async {
+      if (requete.url.path == '/auth/renouvellement') {
+        return json(200, jetons(2));
+      }
+      expect(requete.method, 'DELETE');
+      expect(requete.url.path, '/admin/horaires-connexion/SECRETAIRE');
+      expect(requete.body, isEmpty);
+      essais.add(requete.headers['Authorization']);
+      return essais.length == 1 ? json(401, {}) : http.Response('', 204);
+    });
+    expect(await api.supprimer('/admin/horaires-connexion/SECRETAIRE'), isNull);
+    expect(essais, ['Bearer acces1', 'Bearer acces2']);
+  });
+
+  test('Fichier multipart : renvoyé en entier après un 401', () async {
+    final corps = <String>[];
+    final api = await client((requete) async {
+      if (requete.url.path == '/auth/renouvellement') {
+        return json(200, jetons(2));
+      }
+      expect(requete.method, 'PUT');
+      expect(
+        requete.headers['content-type'],
+        startsWith('multipart/form-data; boundary='),
+      );
+      corps.add(latin1.decode(requete.bodyBytes));
+      return requete.headers['Authorization'] == 'Bearer acces2'
+          ? http.Response('', 204)
+          : json(401, {});
+    });
+    final reponse = await api.envoyerFichier(
+      '/dossiers/101/pieces/IDENTITE',
+      octets: latin1.encode('%PDF-contenu'),
+      nomFichier: 'cin.pdf',
+      typeMime: 'application/pdf',
+      champs: {'expiration': '2030-01-01'},
+    );
+    expect(reponse, isNull);
+    expect(corps, hasLength(2));
+    for (final envoi in corps) {
+      expect(envoi, contains('name="fichier"; filename="cin.pdf"'));
+      expect(envoi, contains('content-type: application/pdf'));
+      expect(envoi, contains('%PDF-contenu'));
+      expect(envoi, contains('name="expiration"'));
+    }
+  });
+
+  test('Octets : rendus sans changement, même après un 401', () async {
+    final rapport = [0x25, 0x50, 0x44, 0x46, 0x00, 0xFF, 0xFE];
+    final api = await client((requete) async {
+      if (requete.url.path == '/auth/renouvellement') {
+        return json(200, jetons(2));
+      }
+      expect(requete.url.queryParameters, {'periode': 'MOIS'});
+      return requete.headers['Authorization'] == 'Bearer acces2'
+          ? http.Response.bytes(rapport, 200)
+          : json(401, {});
+    });
+    expect(
+      await api.lireOctets('/statistiques/rapport.pdf', {'periode': 'MOIS'}),
+      rapport,
+    );
+  });
+
+  test(
+    'PUT, DELETE, fichier et octets : mêmes erreurs et même fin de session',
+    () async {
+      final appels = <Future<Object?> Function(ClientApi)>[
+        (api) => api.modifier('/x', {}),
+        (api) => api.supprimer('/x'),
+        (api) => api.lireOctets('/x'),
+        (api) => api.envoyerFichier(
+          '/x',
+          octets: [1],
+          nomFichier: 'x.png',
+          typeMime: 'image/png',
+        ),
+      ];
+      for (final appel in appels) {
+        final refus = await client(
+          (_) async =>
+              json(403, {'code': 'ACCES_REFUSE', 'message': 'Refusé.'}),
+        );
+        await expectLater(
+          appel(refus),
+          throwsA(
+            isA<EchecApi>()
+                .having((e) => e.statut, 'statut', 403)
+                .having((e) => e.code, 'code', 'ACCES_REFUSE')
+                .having((e) => e.message, 'message', 'Refusé.'),
+          ),
+        );
+
+        expirations = 0;
+        var envois = 0;
+        // Le renouvellement marche, mais le nouveau jeton est aussi refusé.
+        final ferme = await client((requete) async {
+          if (requete.url.path == '/auth/renouvellement') {
+            return json(200, jetons(2));
+          }
+          envois++;
+          return json(401, {});
+        });
+        await expectLater(appel(ferme), echec(401));
+        expect(envois, 2);
+        expect(expirations, 1);
+        expect(ferme.session, isNull);
+      }
+    },
+  );
 
   test('Administrateur : HTTP 202 donne un défi, sans session', () async {
     final api = ClientApi(

@@ -174,7 +174,7 @@ class CarteCreneau extends StatelessWidget {
       title: Text(formaterDateHeure(creneau.debut)),
       subtitle: Text(
         '${creneau.type} · ${creneau.dureeMinutes} min\n'
-        '${creneau.lieu} · Moniteur ${creneau.moniteurId} · '
+        '${creneau.lieu} · Moniteur ${creneau.moniteur} · '
         'Véhicule ${creneau.vehiculeId}',
       ),
       isThreeLine: true,
