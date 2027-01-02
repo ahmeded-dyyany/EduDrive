@@ -73,9 +73,21 @@ Pour le 409, la réservation de 501 par eleve1 a été envoyée au serveur en li
 ## Étape 9 — Oral
 - **Fait** : `ORAL.md`.
 
+## Étape 10 — Raccord avec P4 (2 janvier 2027)
+Branche `p2/integration-gestion`, créée depuis `main` avec le backend de P1 (a36e21a).
+- **Client commun** : `Services.client` est le même `ClientApi` connecté pour les quatre profils (`null` en fausses données). Ajouts : `modifier` (PUT), `envoyerFichier` (multipart, champ `fichier`), `lireOctets` (PDF, CSV, images). Jeton, renouvellement unique et erreurs passent par le même code que GET et POST. Délai de 30 s pour les fichiers, 8 s sinon.
+- **Entrées de P4** : `entreesP4` dans `main.dart`, encore vide, donc pages d'attente. `totp` reçoit `(defi, valider, annuler)`, `secretaire` et `administrateur` reçoivent `(client, deconnecter)`. Un code valide ouvre directement le tableau de bord.
+- **Contrat changé** : le backend PostgreSQL refuse (422) les compétences hors référentiel, et quatre des six compétences écrites dans l'application n'y étaient pas. L'écran d'évaluation lit maintenant `GET /competences`.
+- **Dépendances** : `http_parser` (type du fichier envoyé) et `crypto` (tests seulement, calcul du code TOTP). Elles étaient déjà installées indirectement.
+- **Testé** : `flutter analyze` sans remarque, 44 tests automatiques.
+- **Testé avec le vrai backend, profil `postgres`** (PostgreSQL 18 local sur une base temporaire, sans Docker ; le guide P3 prévoit la version 16) : 6 tests `test_api`, dont réservation et conflit 409, leçon 700 avec toutes les compétences, vrai code TOTP, PUT, pièce PDF envoyée puis relue, renouvellement pendant un envoi de fichier, rapport PDF et export CSV.
+- **Testé avec le profil `p1`** (H2, celui de la démo) : les 4 tests élève et moniteur.
+- **Non testé** : parcours à l'écran sur l'émulateur avec le nouveau backend, APK, profil `livraison`, Docker, vrais écrans de P4.
+- **À faire avec P4** : `EspaceGestion` redemande un code TOTP à l'administrateur, à retirer. Ses fichiers importent `flutter/material.dart`, l'application utilise `material_ui`. `DELETE` n'existe pas dans le client (utile pour `/admin/horaires-connexion/{role}`).
+
 ## Notes pour P1
-- Pas de route pour lire le référentiel de compétences.
-- `GET /creneaux` ne donne pas le nom du moniteur, seulement son ID.
+- Réglé par P1 : `GET /competences` donne le référentiel, l'application l'utilise.
+- Réglé par P1 : `GET /creneaux` donne le nom du moniteur. L'application affiche encore son ID.
 - L'heure réelle renvoyée au démarrage (21:17) avait une heure de moins que le PC (22:17). À vérifier : zone `Africa/Casablanca`.
 
 ## Hors de cette livraison

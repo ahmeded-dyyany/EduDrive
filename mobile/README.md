@@ -39,5 +39,11 @@ Dans l'application, Réglages puis `http://127.0.0.1:8081`.
 ```powershell
 flutter analyze
 flutter test
-flutter test test_api --dart-define=API_URL=http://127.0.0.1:8080   # backend p1 fraîchement démarré
+flutter test test_api/contrat_test.dart --dart-define=API_URL=http://127.0.0.1:8080   # backend p1 ou postgres, base neuve
 ```
+
+`test_api/gestion_test.dart` demande le profil `postgres`, le mot de passe de démo `DemoEdu!26` et `--dart-define=TOTP_SECRET=` avec la valeur de `EDUDRIVE_TOTP_SECRET`.
+
+## Raccorder les écrans de P4
+
+Remplir `entreesP4` dans `lib/main.dart`. Les écrans reçoivent le client déjà connecté : `lire`, `envoyer` (POST), `modifier` (PUT), `envoyerFichier`, `lireOctets`. Les erreurs sont des `EchecApi`, à afficher avec `messageErreur(e)`.

@@ -79,4 +79,4 @@ Pour avancer et tester sans attendre le serveur. Un bandeau jaune les signale to
 Des tests automatiques sur les écrans, des tests des mêmes classes avec le vrai serveur de P1, puis les parcours sur l'émulateur. Le détail est dans `SUIVI.md`.
 
 **15. Que faudrait-il améliorer ?**
-Passer en HTTPS, signer l'APK avec notre propre clé, lire la liste des compétences depuis le serveur et garder l'`operationId` même si l'application est fermée.
+Passer en HTTPS, signer l'APK avec notre propre clé et garder l'`operationId` même si l'application est fermée.
