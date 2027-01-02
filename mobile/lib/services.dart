@@ -26,6 +26,7 @@ class Services {
     required this.eleve,
     required this.moniteur,
     required this.livret,
+    this.client,
   });
 
   factory Services.fausses([FauxServeur? serveur]) {
@@ -57,6 +58,7 @@ class Services {
       eleve: EleveApi(api),
       moniteur: MoniteurApi(api),
       livret: LivretApi(api),
+      client: api,
     );
   }
 
@@ -78,4 +80,8 @@ class Services {
   final DepotEleve eleve;
   final DepotMoniteur moniteur;
   final DepotLivret livret;
+
+  /// Client connecté, le même pour les quatre profils. `null` en mode fausses
+  /// données, car il n'y a pas de serveur.
+  final ClientApi? client;
 }

@@ -1,7 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../connexion/domain/session.dart';
+import '../data/client_api.dart';
 import 'composants.dart';
+
+/// Écran d'accueil d'un profil de P4.
+///
+/// [client] est le client déjà connecté, ou `null` en mode fausses données.
+/// [deconnecter] ferme la session et revient à la connexion.
+typedef EspaceP4 = Widget Function(ClientApi? client, VoidCallback deconnecter);
 
 /// Points d'entrée des écrans de P4 (`lib/gestion/`).
 ///
@@ -11,14 +18,16 @@ class EntreesP4 {
   const EntreesP4({this.totp, this.secretaire, this.administrateur});
 
   /// `valider` envoie le code au serveur. En cas de refus, il lève un EchecApi
-  /// que l'écran de P4 affiche. En cas de succès, la navigation est automatique.
+  /// que l'écran de P4 affiche. En cas de succès, le tableau de bord s'ouvre
+  /// tout seul. `annuler` revient à la connexion, par exemple si le défi expire.
   final Widget Function(
     DefiTotp defi,
     Future<void> Function(String code) valider,
+    VoidCallback annuler,
   )?
   totp;
-  final Widget Function(VoidCallback deconnecter)? secretaire;
-  final Widget Function(VoidCallback deconnecter)? administrateur;
+  final EspaceP4? secretaire;
+  final EspaceP4? administrateur;
 }
 
 class PageAttenteP4 extends StatelessWidget {
